@@ -13,7 +13,7 @@ interface TextFieldProps extends Native {
   onEnter?: () => void;
 }
 
-/** M3 filled text field with a floating label. */
+/** Filled, rounded text field with a floating label. */
 export function TextField({ label, value, onChange, trailing, error, onEnter, className = "", ...rest }: TextFieldProps) {
   const id = useId();
   const onKeyDown = (event: KeyboardEvent) => {
@@ -26,7 +26,7 @@ export function TextField({ label, value, onChange, trailing, error, onEnter, cl
     <div className={className}>
       <label
         htmlFor={id}
-        className={`relative flex items-center rounded-t-md border-b bg-surface-highest pl-4 ${error ? "border-error" : "border-on-surface-variant focus-within:border-b-2 focus-within:border-primary"}`}
+        className={`relative flex items-center rounded-2xl bg-surface-high pl-4 ring-inset ${error ? "ring-2 ring-error" : "focus-within:ring-2 focus-within:ring-primary"}`}
       >
         <span className="relative flex-1">
           <input
@@ -54,7 +54,7 @@ export function TextField({ label, value, onChange, trailing, error, onEnter, cl
 export function SearchField({ value, onChange, placeholder, autoFocus }: { value: string; onChange: (value: string) => void; placeholder: string; autoFocus?: boolean }) {
   const t = useT(COMMON);
   return (
-    <div className="flex h-14 items-center gap-1 rounded-full bg-surface-high px-1 text-on-surface">
+    <div className="flex h-12 items-center gap-1 rounded-full bg-surface-high px-1 text-on-surface">
       <Icon name="search" className="mx-3 text-on-surface-variant" />
       <input
         value={value}

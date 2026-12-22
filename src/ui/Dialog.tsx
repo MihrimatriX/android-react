@@ -19,12 +19,12 @@ export function Dialog({ open, onClose, icon, title, children, actions }: {
   useBackHandler(onClose, open);
   if (!open) return null;
   return (
-    <div className="enter fixed inset-0 z-50 grid place-items-center bg-black/40 p-6" onClick={onClose}>
-      <div role="dialog" aria-modal onClick={event => event.stopPropagation()} className="pop w-full max-w-[19rem] rounded-4xl bg-surface-high p-6 text-on-surface shadow-xl">
-        {icon && <Icon name={icon} className="mx-auto mb-4 block text-secondary" />}
-        {title && <h2 className={`mb-4 text-headline-sm ${icon ? "text-center" : ""}`}>{title}</h2>}
-        <div className="text-body text-on-surface-variant">{children}</div>
-        {actions && <div className="mt-6 flex flex-wrap justify-end gap-2">{actions}</div>}
+    <div className="enter fixed inset-0 z-50 flex items-end bg-black/45 px-3" style={{ paddingBottom: "calc(var(--inset-bottom) + 0.75rem)" }} onClick={onClose}>
+      <div role="dialog" aria-modal onClick={event => event.stopPropagation()} className="enter-up w-full rounded-4xl bg-surface-container px-6 pt-6 pb-3 text-on-surface shadow-xl">
+        {title && <h2 className="mb-3 flex items-center gap-2 text-title-lg font-semibold">{icon && <Icon name={icon} className="text-primary" />}{title}</h2>}
+        <div className="text-body-lg">{children}</div>
+        {/* One UI spreads the dialog buttons evenly along the bottom edge, in reach of the thumb. */}
+        {actions && <div className="mt-4 flex gap-2 *:h-11 *:flex-1 *:text-title">{actions}</div>}
       </div>
     </div>
   );
@@ -43,21 +43,44 @@ export function Sheet({ open, onClose, title, children }: { open: boolean; onClo
   });
   if (!open) return null;
   return (
-    <div className="enter fixed inset-0 z-50 flex flex-col justify-end bg-black/40" onClick={onClose}>
+    <div className="enter fixed inset-0 z-50 flex flex-col justify-end bg-black/45 px-2" style={{ paddingBottom: "calc(var(--inset-bottom) + 0.5rem)" }} onClick={onClose}>
       <div
         role="dialog"
         aria-modal
         onClick={event => event.stopPropagation()}
-        className="enter-up max-h-[88%] overflow-y-auto rounded-t-4xl bg-surface-low text-on-surface"
-        style={{ transform: `translateY(${offset}px)`, paddingBottom: "var(--inset-bottom)" }}
+        className="enter-up max-h-[88%] overflow-y-auto rounded-4xl bg-surface-low pb-2 text-on-surface"
+        style={{ transform: `translateY(${offset}px)` }}
       >
         <div {...drag} className="flex touch-none justify-center py-4">
           <span className="h-1 w-8 rounded-full bg-outline" />
         </div>
-        {title && <h2 className="px-6 pb-3 text-title-lg">{title}</h2>}
+        {title && <h2 className="px-6 pb-3 text-title-lg font-semibold">{title}</h2>}
         {children}
       </div>
     </div>
+  );
+}
+
+/** The panel behind a hamburger button: slides in from the left over most of the window. */
+export function SidePanel({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+  useBackHandler(onClose, open);
+  if (!open) return null;
+  return (
+    <div className="enter fixed inset-0 z-50 bg-black/45" onClick={onClose}>
+      <div role="dialog" aria-modal onClick={event => event.stopPropagation()} className="enter-side h-full w-[82%] overflow-y-auto rounded-r-[2rem] bg-surface-container px-3 pb-8 text-on-surface" style={{ paddingTop: "calc(var(--inset-top) + 1.25rem)" }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PanelItem({ icon, tone = "", label, count, selected, onClick }: { icon: string; tone?: string; label: string; count?: number; selected?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" aria-current={selected || undefined} onClick={onClick} className={`ripple flex h-13 w-full items-center gap-4 rounded-3xl px-4 text-left text-body-lg ${selected ? "bg-surface-high font-bold" : "font-medium"}`}>
+      <Icon name={icon} filled={selected} className={tone} />
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {count !== undefined && <span className="text-body font-normal text-on-surface-variant">{count}</span>}
+    </button>
   );
 }
 
@@ -76,8 +99,8 @@ export function Menu({ open, onClose, items }: { open: boolean; onClose: () => v
       <div className="fixed inset-0 z-40" onClick={onClose} />
       <div
         role="menu"
-        className="pop fixed right-2 z-50 min-w-48 origin-top-right rounded-xl bg-surface-container py-2 text-on-surface shadow-xl"
-        style={{ top: "calc(var(--inset-top) + 3.5rem)" }}
+        className="pop fixed right-3 z-50 min-w-52 origin-top-right overflow-hidden rounded-card bg-surface-container py-2 text-on-surface shadow-2xl"
+        style={{ top: "calc(var(--inset-top) + 0.5rem)" }}
       >
         {items.map(item => (
           <button
@@ -88,7 +111,7 @@ export function Menu({ open, onClose, items }: { open: boolean; onClose: () => v
               onClose();
               item.onClick();
             }}
-            className="ripple flex h-12 w-full items-center gap-3 px-4 text-left text-label"
+            className="ripple flex h-12 w-full items-center gap-3 px-5 text-left text-body-lg"
           >
             {item.icon && <Icon name={item.icon} className="text-on-surface-variant" />}
             {item.label}

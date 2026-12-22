@@ -1,59 +1,63 @@
-/* Dynamic colour: every role derives from one seed (taken from the wallpaper) via relative OKLCH. */
+/*
+ * One UI colour roles. Surfaces are neutral greys and the accent is One UI blue; with "Color palette" on,
+ * --seed comes from the wallpaper and --tint (0 or 1) lets it colour the surfaces too.
+ */
 .device {
   --anim: 1;
-  --md-primary: oklch(from var(--seed) 0.48 clamp(0.06, c, 0.15) h);
+  --md-primary: oklch(from var(--seed) 0.57 clamp(0.08, c, 0.21) h);
   --md-on-primary: #fff;
-  --md-primary-container: oklch(from var(--seed) 0.9 clamp(0.03, c, 0.07) h);
-  --md-on-primary-container: oklch(from var(--seed) 0.28 clamp(0.05, c, 0.12) h);
-  --md-secondary: oklch(from var(--seed) 0.48 0.04 h);
-  --md-secondary-container: oklch(from var(--seed) 0.91 0.03 h);
-  --md-on-secondary-container: oklch(from var(--seed) 0.28 0.04 h);
-  --md-tertiary: oklch(from var(--seed) 0.5 0.08 calc(h + 60));
-  --md-tertiary-container: oklch(from var(--seed) 0.91 0.05 calc(h + 60));
-  --md-on-tertiary-container: oklch(from var(--seed) 0.28 0.07 calc(h + 60));
-  --md-error: #ba1a1a;
+  --md-primary-container: oklch(from var(--seed) 0.92 clamp(0.03, c, 0.045) h);
+  --md-on-primary-container: oklch(from var(--seed) 0.38 clamp(0.05, c, 0.15) h);
+  --md-secondary: oklch(from var(--seed) 0.45 calc(0.01 + 0.03 * var(--tint, 0)) h);
+  --md-secondary-container: oklch(from var(--seed) 0.905 calc(0.006 + 0.02 * var(--tint, 0)) h);
+  --md-on-secondary-container: oklch(from var(--seed) 0.25 0.01 h);
+  --md-tertiary: oklch(0.58 0.13 160);
+  --md-tertiary-container: oklch(0.92 0.05 160);
+  --md-on-tertiary-container: oklch(0.34 0.08 160);
+  --md-error: #e5342f;
   --md-on-error: #fff;
-  --md-error-container: #ffdad6;
-  --md-on-error-container: #410002;
-  --md-surface: oklch(from var(--seed) 0.985 0.005 h);
-  --md-surface-low: oklch(from var(--seed) 0.965 0.008 h);
-  --md-surface-container: oklch(from var(--seed) 0.95 0.01 h);
-  --md-surface-high: oklch(from var(--seed) 0.935 0.012 h);
-  --md-surface-highest: oklch(from var(--seed) 0.915 0.014 h);
-  --md-on-surface: oklch(from var(--seed) 0.22 0.01 h);
-  --md-on-surface-variant: oklch(from var(--seed) 0.42 0.02 h);
-  --md-outline: oklch(from var(--seed) 0.58 0.02 h);
-  --md-outline-variant: oklch(from var(--seed) 0.84 0.015 h);
-  --md-inverse-surface: oklch(from var(--seed) 0.3 0.01 h);
-  --md-inverse-on-surface: oklch(from var(--seed) 0.95 0.008 h);
+  --md-error-container: #ffdedb;
+  --md-on-error-container: #6d0d09;
+  --md-surface: oklch(from var(--seed) 0.962 calc(0.003 + 0.012 * var(--tint, 0)) h);
+  --md-surface-low: oklch(from var(--seed) 0.99 calc(0.001 + 0.005 * var(--tint, 0)) h);
+  --md-surface-container: oklch(from var(--seed) 0.993 calc(0.001 + 0.005 * var(--tint, 0)) h);
+  --md-surface-high: oklch(from var(--seed) 0.93 calc(0.004 + 0.014 * var(--tint, 0)) h);
+  --md-surface-highest: oklch(from var(--seed) 0.905 calc(0.005 + 0.016 * var(--tint, 0)) h);
+  --md-on-surface: oklch(from var(--seed) 0.18 0.005 h);
+  --md-on-surface-variant: oklch(from var(--seed) 0.5 0.01 h);
+  --md-outline: oklch(from var(--seed) 0.7 0.008 h);
+  --md-outline-variant: oklch(from var(--seed) 0.89 0.005 h);
+  --md-inverse-surface: oklch(from var(--seed) 0.32 0.008 h);
+  --md-inverse-on-surface: #fff;
   color-scheme: light;
 }
 
 .device[data-theme="dark"] {
-  --md-primary: oklch(from var(--seed) 0.82 clamp(0.05, c, 0.12) h);
-  --md-on-primary: oklch(from var(--seed) 0.3 0.08 h);
-  --md-primary-container: oklch(from var(--seed) 0.38 clamp(0.05, c, 0.12) h);
-  --md-on-primary-container: oklch(from var(--seed) 0.92 0.05 h);
-  --md-secondary: oklch(from var(--seed) 0.82 0.04 h);
-  --md-secondary-container: oklch(from var(--seed) 0.36 0.04 h);
-  --md-on-secondary-container: oklch(from var(--seed) 0.92 0.03 h);
-  --md-tertiary: oklch(from var(--seed) 0.82 0.07 calc(h + 60));
-  --md-tertiary-container: oklch(from var(--seed) 0.38 0.07 calc(h + 60));
-  --md-on-tertiary-container: oklch(from var(--seed) 0.92 0.05 calc(h + 60));
-  --md-error: #ffb4ab;
-  --md-on-error: #690005;
-  --md-error-container: #93000a;
-  --md-on-error-container: #ffdad6;
-  --md-surface: oklch(from var(--seed) 0.17 0.008 h);
-  --md-surface-low: oklch(from var(--seed) 0.2 0.01 h);
-  --md-surface-container: oklch(from var(--seed) 0.22 0.012 h);
-  --md-surface-high: oklch(from var(--seed) 0.26 0.014 h);
-  --md-surface-highest: oklch(from var(--seed) 0.3 0.016 h);
-  --md-on-surface: oklch(from var(--seed) 0.92 0.01 h);
-  --md-on-surface-variant: oklch(from var(--seed) 0.8 0.02 h);
-  --md-outline: oklch(from var(--seed) 0.62 0.02 h);
-  --md-outline-variant: oklch(from var(--seed) 0.38 0.015 h);
-  --md-inverse-surface: oklch(from var(--seed) 0.92 0.01 h);
-  --md-inverse-on-surface: oklch(from var(--seed) 0.28 0.01 h);
+  --md-primary: oklch(from var(--seed) 0.66 clamp(0.08, c, 0.19) h);
+  --md-on-primary: #fff;
+  --md-primary-container: oklch(from var(--seed) 0.34 clamp(0.04, c, 0.09) h);
+  --md-on-primary-container: oklch(from var(--seed) 0.9 0.05 h);
+  --md-secondary: oklch(from var(--seed) 0.8 calc(0.01 + 0.03 * var(--tint, 0)) h);
+  --md-secondary-container: oklch(from var(--seed) 0.34 calc(0.006 + 0.025 * var(--tint, 0)) h);
+  --md-on-secondary-container: oklch(from var(--seed) 0.96 0.006 h);
+  --md-tertiary: oklch(0.76 0.13 160);
+  --md-tertiary-container: oklch(0.34 0.07 160);
+  --md-on-tertiary-container: oklch(0.92 0.05 160);
+  --md-error: #ff6a63;
+  --md-on-error: #fff;
+  --md-error-container: #5c1714;
+  --md-on-error-container: #ffdedb;
+  /* One UI's dark window is true black (OLED); cards sit on it in dark grey. */
+  --md-surface: oklch(from var(--seed) calc(0.11 * var(--tint, 0)) calc(0.012 * var(--tint, 0)) h);
+  --md-surface-low: oklch(from var(--seed) 0.21 calc(0.004 + 0.014 * var(--tint, 0)) h);
+  --md-surface-container: oklch(from var(--seed) 0.21 calc(0.004 + 0.014 * var(--tint, 0)) h);
+  --md-surface-high: oklch(from var(--seed) 0.27 calc(0.005 + 0.016 * var(--tint, 0)) h);
+  --md-surface-highest: oklch(from var(--seed) 0.33 calc(0.006 + 0.018 * var(--tint, 0)) h);
+  --md-on-surface: oklch(from var(--seed) 0.98 0.002 h);
+  --md-on-surface-variant: oklch(from var(--seed) 0.71 0.008 h);
+  --md-outline: oklch(from var(--seed) 0.52 0.008 h);
+  --md-outline-variant: oklch(from var(--seed) 0.31 0.006 h);
+  --md-inverse-surface: oklch(from var(--seed) 0.36 0.008 h);
+  --md-inverse-on-surface: #fff;
   color-scheme: dark;
 }

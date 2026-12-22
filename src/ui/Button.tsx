@@ -13,8 +13,8 @@ type Native = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">;
 const BUTTON = {
   filled: "bg-primary text-on-primary",
   tonal: "bg-secondary-container text-on-secondary-container",
-  outlined: "border border-outline text-primary",
-  text: "text-primary",
+  outlined: "border border-outline text-on-surface",
+  text: "text-on-surface",
   danger: "bg-error text-on-error",
 };
 
@@ -22,7 +22,7 @@ export function Button({ variant = "filled", icon, children, className = "", ...
   return (
     <button
       type="button"
-      className={`ripple inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full text-label disabled:pointer-events-none disabled:opacity-40 ${icon ? "pr-6 pl-4" : "px-6"} ${BUTTON[variant]} ${className}`}
+      className={`ripple inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full text-label font-semibold disabled:pointer-events-none disabled:opacity-40 ${icon ? "pr-6 pl-4" : "px-6"} ${BUTTON[variant]} ${className}`}
       {...rest}
     >
       {icon && <Icon name={icon} size={18} />}
@@ -32,7 +32,7 @@ export function Button({ variant = "filled", icon, children, className = "", ...
 }
 
 const ICON_BUTTON = {
-  standard: "text-on-surface-variant",
+  standard: "",
   filled: "bg-primary text-on-primary",
   tonal: "bg-secondary-container text-on-secondary-container",
   outlined: "border border-outline-variant text-on-surface-variant",
@@ -65,7 +65,7 @@ export function Fab({ icon, label, extended, className = "", ...rest }: Native &
     <button
       type="button"
       aria-label={label}
-      className={`ripple pop flex h-14 items-center gap-3 rounded-2xl bg-primary-container text-on-primary-container shadow-lg shadow-black/20 ${extended ? "pr-5 pl-4" : "w-14 justify-center"} ${className}`}
+      className={`ripple pop flex h-14 items-center gap-3 rounded-full bg-primary text-on-primary shadow-lg shadow-black/20 ${extended ? "pr-5 pl-4" : "w-14 justify-center"} ${className}`}
       {...rest}
     >
       <Icon name={icon} />
@@ -79,10 +79,10 @@ export function Chip({ label, icon, selected, ...rest }: Native & { label: strin
     <button
       type="button"
       aria-pressed={selected}
-      className={`ripple flex h-8 shrink-0 items-center gap-2 rounded-lg px-3 text-label ${selected ? "bg-secondary-container text-on-secondary-container" : "border border-outline-variant text-on-surface-variant"}`}
+      className={`ripple flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-label ${selected ? "bg-on-surface text-surface" : "bg-surface-high text-on-surface"}`}
       {...rest}
     >
-      {(selected || icon) && <Icon name={selected ? "check" : (icon ?? "")} size={18} />}
+      {icon && <Icon name={icon} size={18} />}
       {label}
     </button>
   );

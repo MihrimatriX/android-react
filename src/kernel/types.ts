@@ -53,6 +53,8 @@ export interface NotificationAction {
   intent: Intent;
   /** Shows an inline text field; the typed text arrives as `extras.reply`. */
   reply?: boolean;
+  /** Green and red buttons, for answering and declining a call. */
+  tone?: "accept" | "decline";
 }
 
 export interface NotificationInput {
@@ -67,6 +69,8 @@ export interface NotificationInput {
   ongoing?: boolean;
   /** Alarm / incoming call style: wakes the screen and takes it over until handled. */
   fullScreen?: "alarm" | "call";
+  /** A full-screen notification that only vibrates. */
+  silent?: boolean;
   progress?: number;
   media?: { playing: boolean };
 }
@@ -94,6 +98,7 @@ export interface Fs {
   move(from: string, to: string): Promise<void>;
   copy(from: string, to: string): Promise<void>;
 }
+
 
 export type Theme = "light" | "dark" | "auto";
 export type LockKind = "none" | "swipe" | "pin" | "pattern";
@@ -123,15 +128,54 @@ export interface SystemSettings {
   haptics: boolean;
   lock: { kind: LockKind; hash?: string };
   lockNotifications: boolean;
-  tiles: string[];
+  /** Round buttons on the quick panel's card, in order. */
+  quickButtons: string[];
   mutedApps: string[];
   /** "appId/channelId" entries the user switched off. */
   mutedChannels: string[];
   developer: boolean;
   animScale: number;
   showTaps: boolean;
-  /** Pixel's "Themed icons": app icons take the wallpaper palette instead of their own colours. */
+  /** "Apply palette to app icons": icons take the accent palette instead of their own colours. */
   themedIcons: boolean;
+  /** One UI "Color palette": accents and surfaces follow the wallpaper instead of the default blue and grey. */
+  wallpaperColors: boolean;
+  mobileData: boolean;
+  hotspot: boolean;
+  nfc: boolean;
+  /** Eye comfort shield: warms the screen; the level is 0–1. */
+  eyeComfort: boolean;
+  eyeComfortLevel: number;
+  /** Always On Display: a dim clock while the screen is off. */
+  aod: boolean;
+  /** Index into the lock clock faces (see ui/LockClock). */
+  clockStyle: number;
+  /** One UI 7 opens notifications and the quick panel separately, by the side the swipe starts on. */
+  panels: "separate" | "together";
+  edgePanel: boolean;
+  edgeApps: string[];
+  homeLabels: boolean;
+  boldFont: boolean;
+  reduceMotion: boolean;
+  /** Quick Share: devices nearby may offer this phone files. */
+  quickShare: boolean;
+  /** Link to Windows: notifications also show up on the computer. */
+  windowsLink: boolean;
+  /** What holding the side key and pressing it twice do. */
+  sideHold: "bixby" | "power";
+  sideDouble: "camera" | "none";
+  /** Swiping down on the bottom edge shrinks the screen for one-handed use. */
+  oneHanded: boolean;
+  /** Tapping an empty spot twice turns the screen off. */
+  doubleTapSleep: boolean;
+  /** Search bar above the favourites on the home screen. */
+  finder: boolean;
+  /** Now Brief: greeting and the day's cards in the lock screen's Now bar. */
+  nowBrief: boolean;
+  /** Medical info for emergencies, as the owner wrote it. */
+  medical: string;
+  /** Colour of the phone's metal frame on desktops. */
+  bodyColor: "white" | "black" | "green" | "pink";
 }
 
 export type SoundKind = "click" | "tick" | "notify" | "shutter" | "error" | "success" | "start" | "stop" | "lock" | "unlock";
@@ -191,12 +235,14 @@ export interface AppDef {
   id: string;
   name: Text;
   icon: string;
-  /** Icon colour as an OKLCH hue in degrees; `chroma` (0–1, default 1) mutes it for neutral apps like Settings. */
+  /** Icon colour for an app without artwork in ui/icons.ts: an OKLCH hue in degrees, muted by `chroma` (0–1, default 1). */
   tint: { hue: number; chroma?: number };
-  /** Live icons the launcher draws itself, like Pixel's ticking clock and today's-date calendar. */
+  /** Live icons the launcher draws itself: the current time and today's date. */
   liveIcon?: "clock" | "calendar";
   description: Text;
   permissions?: Permission[];
+  /** Permissions the phone maker granted in advance, as Samsung does for its own dialer and camera. */
+  granted?: Permission[];
   handles?: IntentFilter[];
   channels?: Record<string, Channel>;
   /** System apps cannot be uninstalled. */
@@ -205,6 +251,8 @@ export interface AppDef {
   preinstalled?: boolean;
   Component: ComponentType<AppProps>;
   Widget?: ComponentType<{ os: Os }>;
+  /** The app's card in Now Brief; it renders nothing on days without anything to say. */
+  Brief?: ComponentType;
   receivers?: Record<string, (intent: Intent, os: Os) => void>;
   providers?: { [K in keyof Providers]?: StoreApi<Providers[K]> };
 }

@@ -1,11 +1,12 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { feedback, formatDate, hashSecret, useBattery, useLang, useNow, useSettings, useT, wallpaperCss, type Notification } from "../kernel";
+import { feedback, hashSecret, isLightWallpaper, useNow, useSettings, useT, wallpaperCss, type Notification } from "../kernel";
 import { groupNotifications, useNotifications } from "../kernel/notifications";
 import { foregroundTask, launch, useOs } from "../kernel/os";
-import { unlock, usePower } from "../kernel/power";
-import { Icon, IconButton, PatternPad, PinPad, useDrag } from "../ui";
+import { screenOff, unlock, usePower } from "../kernel/power";
+import { Icon, IconButton, LockClock, PatternPad, PinPad, useDrag } from "../ui";
 import { NotificationCard, openNotification } from "./NotificationCard";
+import { NowArea } from "./NowBar";
 import { S } from "./strings";
 
 /**
@@ -17,17 +18,18 @@ function lockoutDelay(failures: number): number {
   return failures % 5 === 0 ? 30000 : 0;
 }
 
+
 export function LockScreen() {
   const t = useT(S);
-  const lang = useLang();
   const now = useNow("second");
   const locked = usePower(state => state.locked);
   const overLock = useOs(state => !state.recents && !!foregroundTask()?.activities.at(-1)?.intent.showWhenLocked && state.foreground !== null);
-  const { lock, lockNotifications, wallpaper } = useSettings(useShallow(state => ({ lock: state.lock, lockNotifications: state.lockNotifications, wallpaper: state.wallpaper })));
+  const { lock, lockNotifications, wallpaper, clockStyle, doubleTapSleep } = useSettings(useShallow(state => ({ lock: state.lock, lockNotifications: state.lockNotifications, wallpaper: state.wallpaper, clockStyle: state.clockStyle, doubleTapSleep: state.doubleTapSleep })));
+  const lastTap = useRef(0);
   const notifications = useNotifications(state => state.list);
-  const battery = useBattery();
   const [stage, setStage] = useState<"glance" | "auth">("glance");
-  const [lift, setLift] = useState(0);
+  /** Finger distance from where the swipe began; One UI unlocks with a swipe in any direction. */
+  const [swipe, setSwipe] = useState(0);
   const [pin, setPin] = useState("");
   const [failures, setFailures] = useState(0);
   const [blockedUntil, setBlockedUntil] = useState(0);
@@ -48,11 +50,10 @@ export function LockScreen() {
   };
   const proceed = () => (lock.kind === "pin" || lock.kind === "pattern" ? setStage("auth") : done());
   const drag = useDrag({
-    axis: "y",
-    onMove: ({ dy }) => setLift(Math.min(0, dy)),
-    onEnd: ({ dy, vy }) => {
-      setLift(0);
-      if (dy < -120 || vy < -0.6) proceed();
+    onMove: ({ dx, dy }) => setSwipe(Math.hypot(dx, dy)),
+    onEnd: ({ dx, dy, vx, vy }) => {
+      setSwipe(0);
+      if (Math.hypot(dx, dy) > 120 || Math.hypot(vx, vy) > 0.8) proceed();
     },
   });
 
@@ -69,9 +70,15 @@ export function LockScreen() {
     const delay = lockoutDelay(next);
     if (delay > 0) setBlockedUntil(Date.now() + delay);
   };
-  const openAfterUnlock = (notification: Notification) => {
-    setPending(() => () => openNotification(notification));
+  const after = (action: () => void) => {
+    setPending(() => action);
     proceed();
+  };
+  const openAfterUnlock = (notification: Notification) => after(() => openNotification(notification));
+  const onTap = (event: MouseEvent) => {
+    if (!doubleTapSleep || (event.target as Element).closest("button, article, section")) return;
+    if (Date.now() - lastTap.current < 320) screenOff();
+    lastTap.current = Date.now();
   };
 
   const prompt = () => {
@@ -80,59 +87,44 @@ export function LockScreen() {
     return t(lock.kind === "pin" ? "enterPin" : "drawPattern");
   };
 
-  const time = new Date(now);
-  const hours = String(lang === "en" ? time.getHours() % 12 || 12 : time.getHours()).padStart(2, "0");
-  const minutes = String(time.getMinutes()).padStart(2, "0");
-
   if (!locked || overLock) return null;
-  const groups = lockNotifications ? groupNotifications(notifications).slice(0, 4) : [];
+  const pale = isLightWallpaper(wallpaper);
+  // The media session lives in the Now bar, so it does not also take a card.
+  const groups = lockNotifications ? groupNotifications(notifications).filter(group => !group.items[0].media).slice(0, 4) : [];
+  const shortcut = (icon: string, label: string, app: string) => (
+    <IconButton
+      icon={icon}
+      label={label}
+      size={52}
+      className="bg-[#17181d]/60 backdrop-blur-xl"
+      onClick={() => after(() => void launch(app))}
+    />
+  );
   return (
-    <div className="enter absolute inset-0 z-40 flex flex-col text-white" style={{ paddingTop: "var(--inset-top)", background: `linear-gradient(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.3)), ${wallpaperCss(wallpaper)}` }}>
+    <div className="enter absolute inset-0 z-40 flex flex-col text-white" style={{ paddingTop: "var(--inset-top)", background: `${pale && stage === "glance" ? "" : "linear-gradient(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.22)), "}${wallpaperCss(wallpaper)}` }}>
       {stage === "glance" ? (
-        <div {...drag} className="flex flex-1 touch-none flex-col" style={{ transform: `translateY(${lift}px)`, opacity: 1 + lift / 400 }}>
-          {/* Pixel's big stacked clock, which shrinks to one line when notifications need the room. */}
-          <div className="flex flex-col items-center pt-8 text-center">
-            <p className="text-title">{formatDate(now, { weekday: "long", day: "numeric", month: "long" }, lang)}</p>
-            <div className={`anim mt-2 font-light tabular-nums ${groups.length ? "text-[4.5rem] leading-[3.75rem]" : "text-[9.5rem] leading-[7.75rem]"}`} style={{ color: "oklch(from var(--seed) 0.9 0.07 h)" }}>
-              {groups.length ? `${hours}:${minutes}` : <><div>{hours}</div><div>{minutes}</div></>}
-            </div>
-            {battery.charging && (
-              <p className="mt-4 flex items-center gap-2 text-label">
-                <span className="relative grid size-5 place-items-center">
-                  <span className="absolute inset-0 rounded-full bg-green-400" style={{ animation: "charge 1.8s ease-out infinite" }} />
-                  <Icon name="bolt" filled size={16} className="relative text-green-200" />
-                </span>
-                {t("chargingLevel", { level: Math.round(battery.level * 100) })}
-              </p>
-            )}
+        <div {...drag} onClick={onTap} className="flex flex-1 touch-none flex-col" style={{ transform: `scale(${1 + Math.min(swipe, 300) / 2500})`, opacity: 1 - Math.min(swipe, 300) / 380 }}>
+          <div className={`flex flex-col items-center gap-3 pt-12 ${pale ? "text-[#2b2723]" : "[text-shadow:0_1px_8px_rgb(0_0_0/0.18)]"}`}>
+            <Icon name={lock.kind === "swipe" ? "lock_open" : "lock"} filled size={20} />
+            <LockClock face={clockStyle} now={now} scale={groups.length > 2 ? 4.25 : 5.75} />
           </div>
-          <div className="mt-6 flex flex-1 flex-col gap-2 overflow-hidden px-4">
+          <div className="mt-6 flex flex-1 flex-col gap-2 overflow-hidden px-3">
             {groups.map((group, index) => (
               <div key={group.key} className="rise" style={{ "--i": index } as CSSProperties}>
                 <NotificationCard notification={group.items[0]} onOpen={openAfterUnlock} />
               </div>
             ))}
           </div>
-          <div className="flex items-end justify-between px-8 pb-8">
-            <IconButton icon="flashlight_on" label={t("tileFlashlight")} variant="tonal" size={52} onClick={() => useSettings.setState(state => ({ flashlight: !state.flashlight }))} />
-            <p className="flex flex-col items-center pb-2 text-body text-white/80">
-              <Icon name="keyboard_arrow_up" className="animate-[nudge_2s_ease-in-out_infinite]" />
-              {t("swipeToUnlock")}
-            </p>
-            <IconButton
-              icon="photo_camera"
-              label={t("cameraShortcut")}
-              variant="tonal"
-              size={52}
-              onClick={() => {
-                setPending(() => () => void launch("camera"));
-                proceed();
-              }}
-            />
-          </div>
+          <p className={`animate-[nudge_2.4s_ease-in-out_infinite] pb-4 text-center text-body font-medium ${pale ? "text-[#2b2723]/85" : "text-white/85"}`}>{t("swipeToUnlock")}</p>
+          <NowArea
+            hidden={groups.flatMap(group => group.items.map(item => item.id))}
+            onOpen={openAfterUnlock}
+            onBrief={() => after(() => void launch("brief"))}
+            shortcuts={[shortcut("call", t("phoneShortcut"), "phone"), shortcut("photo_camera", t("cameraShortcut"), "camera")]}
+          />
         </div>
       ) : (
-        <div className="enter flex flex-1 flex-col items-center justify-end gap-8 pb-16 backdrop-blur-md">
+        <div className="enter flex flex-1 flex-col items-center justify-end gap-8 bg-black/25 pb-16 backdrop-blur-2xl">
           <p className={`text-title-lg ${error ? "text-red-300" : ""}`}>
             {prompt()}
           </p>

@@ -4,6 +4,8 @@ import { useLongPress } from "./gesture";
 
 interface ListItemProps {
   icon?: string;
+  /** Colour class of the icon. */
+  tone?: string;
   leading?: ReactNode;
   headline: ReactNode;
   supporting?: ReactNode;
@@ -13,7 +15,7 @@ interface ListItemProps {
   onLongPress?: () => void;
 }
 
-export function ListItem({ icon, leading, headline, supporting, trailing, selected, onClick, onLongPress }: ListItemProps) {
+export function ListItem({ icon, tone = "text-on-surface-variant", leading, headline, supporting, trailing, selected, onClick, onLongPress }: ListItemProps) {
   const longPress = useLongPress(() => onLongPress?.());
   const interactive = !!(onClick || onLongPress);
   return (
@@ -24,13 +26,13 @@ export function ListItem({ icon, leading, headline, supporting, trailing, select
       onClick={interactive ? onClick : undefined}
       onKeyDown={event => interactive && event.key === "Enter" && onClick?.()}
       {...(onLongPress ? longPress : {})}
-      className={`flex min-h-14 items-center gap-4 px-4 py-2 ${interactive ? "ripple" : ""} ${selected ? "bg-secondary-container text-on-secondary-container" : ""}`}
+      className={`card-row flex min-h-15 items-center gap-4 px-5 py-3.5 ${interactive ? "ripple" : ""} ${selected ? "selected" : ""} ${leading ? "with-picture" : icon ? "with-icon" : ""}`}
     >
-      {icon && <Icon name={icon} className="text-on-surface-variant" />}
+      {icon && <Icon name={icon} className={tone} />}
       {leading}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-body-lg">{headline}</div>
-        {supporting && <div className="line-clamp-2 text-body text-on-surface-variant">{supporting}</div>}
+        <div className="line-clamp-2 text-row font-medium">{headline}</div>
+        {supporting && <div className="line-clamp-2 text-note text-on-surface-variant">{supporting}</div>}
       </div>
       {trailing && <div className="flex shrink-0 items-center gap-2 text-label-sm text-on-surface-variant">{trailing}</div>}
     </div>
@@ -38,18 +40,20 @@ export function ListItem({ icon, leading, headline, supporting, trailing, select
 }
 
 export function Subheader({ children }: { children: ReactNode }) {
-  return <div className="px-4 pt-4 pb-2 text-title-sm text-primary">{children}</div>;
+  return <div className="px-8 pt-5 pb-2 text-note font-semibold text-on-surface-variant">{children}</div>;
 }
 
-const AVATAR_TONES = ["bg-primary-container text-on-primary-container", "bg-secondary-container text-on-secondary-container", "bg-tertiary-container text-on-tertiary-container"];
+/** One UI gives every contact without a photo one of these colours. */
+const AVATAR_TONES = ["#6f86f2", "#3fae98", "#ee9a44", "#e0749a", "#57a5e2", "#9a80e6", "#7fae4e"];
 
 export function Avatar({ name, src, size = 40, icon }: { name?: string; src?: string; size?: number; icon?: string }) {
-  const tone = AVATAR_TONES[(name?.charCodeAt(0) ?? 0) % AVATAR_TONES.length];
-  const style = { width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 40}rem` };
+  const letters = name?.trim() ?? "";
+  const tone = AVATAR_TONES[[...letters].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % AVATAR_TONES.length];
+  const style = { width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 36}rem` };
   if (src) return <img src={src} alt="" style={style} className="shrink-0 rounded-full object-cover" />;
   return (
-    <span style={style} className={`grid shrink-0 place-items-center rounded-full font-medium ${tone}`}>
-      {name?.trim() ? name.trim()[0].toLocaleUpperCase() : <Icon name={icon ?? "person"} />}
+    <span style={{ ...style, background: tone }} className="grid shrink-0 place-items-center rounded-full font-medium text-white">
+      {letters ? letters[0].toLocaleUpperCase() : <Icon name={icon ?? "person"} size={size * 0.55} />}
     </span>
   );
 }

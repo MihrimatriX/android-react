@@ -12,13 +12,9 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
         event.stopPropagation();
         onChange(!checked);
       }}
-      className={`anim relative h-8 w-13 shrink-0 rounded-full border-2 ${checked ? "border-primary bg-primary" : "border-outline bg-surface-highest"}`}
+      className={`anim relative h-6.5 w-11.5 shrink-0 rounded-full ${checked ? "bg-primary" : "bg-outline"}`}
     >
-      <span
-        className={`anim absolute top-1/2 grid -translate-y-1/2 place-items-center rounded-full ${checked ? "left-5 size-6 bg-on-primary text-primary" : "left-1.5 size-4 bg-outline"}`}
-      >
-        {checked && <Icon name="check" size={16} />}
-      </span>
+      <span className={`anim absolute top-[0.1875rem] size-5 rounded-full bg-white shadow-[0_1px_2px_rgb(0_0_0/0.25)] ${checked ? "left-[1.4375rem]" : "left-[0.1875rem]"}`} />
     </button>
   );
 }
@@ -32,11 +28,13 @@ interface SliderProps {
   step?: number;
   label: string;
   vertical?: boolean;
-  /** Pixel-style thick slider with an icon inside the filled part (brightness, volume). */
+  /** One UI panel slider: a thick white pill with an icon at its start, for the dark glass of system panels. */
   icon?: string;
+  /** Colour of the icon once the fill is behind it. */
+  iconColor?: string;
 }
 
-export function Slider({ value, onChange, onCommit, min = 0, max = 1, step, label, vertical, icon }: SliderProps) {
+export function Slider({ value, onChange, onCommit, min = 0, max = 1, step, label, vertical, icon, iconColor = "#3a3a3e" }: SliderProps) {
   const ref = useRef<HTMLDivElement>(null);
   const ratio = Math.min(1, Math.max(0, (value - min) / (max - min || 1)));
   const emit = (next: number) => {
@@ -56,8 +54,8 @@ export function Slider({ value, onChange, onCommit, min = 0, max = 1, step, labe
   };
   const fill = vertical ? { height: `${ratio * 100}%` } : { width: `${ratio * 100}%` };
   const thick = !!icon;
-  let size = thick ? "h-12" : "h-10";
-  if (vertical) size = thick ? "w-12" : "w-10";
+  let size = thick ? "h-full min-h-10" : "h-10";
+  if (vertical) size = thick ? "w-full min-w-12" : "w-10";
   return (
     <div
       ref={ref}
@@ -73,17 +71,20 @@ export function Slider({ value, onChange, onCommit, min = 0, max = 1, step, labe
         event.currentTarget.setPointerCapture(event.pointerId);
         fromPointer(event);
       }}
-      onPointerMove={event => event.buttons && fromPointer(event)}
+      // Only a press that began here: a pull of the quick panel also passes over its sliders.
+      onPointerMove={event => event.currentTarget.hasPointerCapture(event.pointerId) && fromPointer(event)}
       onPointerUp={() => onCommit?.()}
-      className={`relative shrink-0 cursor-pointer touch-none overflow-hidden ${vertical ? "h-full" : "w-full"} ${thick ? "rounded-3xl bg-secondary-container" : ""} ${size}`}
+      className={`relative shrink-0 cursor-pointer touch-none ${vertical ? "h-full" : "w-full"} ${thick ? "overflow-hidden rounded-[2rem] bg-white/20" : ""} ${size}`}
     >
       {thick ? (
-        <div className={`absolute bottom-0 left-0 rounded-3xl bg-primary ${vertical ? "w-full" : "h-full"}`} style={{ ...fill, minWidth: vertical ? undefined : "3rem", minHeight: vertical ? "3rem" : undefined }}>
-          <Icon name={icon} className={`absolute text-on-primary ${vertical ? "bottom-3 left-1/2 -translate-x-1/2" : "top-1/2 left-3 -translate-y-1/2"}`} />
-        </div>
+        <>
+          <div className={`absolute bottom-0 left-0 bg-white ${vertical ? "w-full" : "h-full"}`} style={fill} />
+          {/* The icon turns dark once the white fill has reached it. */}
+          <span className={`absolute grid ${vertical ? "bottom-3.5 left-1/2 -translate-x-1/2" : "top-1/2 left-3.5 -translate-y-1/2"}`} style={{ color: ratio > 0.14 ? iconColor : "#fff" }}><Icon name={icon} filled size={22} /></span>
+        </>
       ) : (
         <>
-          <div className={`absolute rounded-full bg-secondary-container ${vertical ? "inset-x-[1.125rem] inset-y-0" : "inset-x-0 inset-y-[1.125rem]"}`} />
+          <div className={`absolute rounded-full bg-outline-variant ${vertical ? "inset-x-[1.125rem] inset-y-0" : "inset-x-0 inset-y-[1.125rem]"}`} />
           <div className={`absolute rounded-full bg-primary ${vertical ? "bottom-0 left-[1.125rem] w-1" : "top-[1.125rem] left-0 h-1"}`} style={fill} />
           <div
             className="absolute size-5 rounded-full bg-primary shadow"
@@ -118,8 +119,8 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
       }}
       className="ripple grid size-10 shrink-0 place-items-center rounded-full"
     >
-      <span className={`grid size-[1.125rem] place-items-center rounded-[2px] border-2 ${checked ? "border-primary bg-primary text-on-primary" : "border-on-surface-variant"}`}>
-        {checked && <Icon name="check" size={14} />}
+      <span className={`grid size-5.5 place-items-center rounded-full border-2 ${checked ? "border-primary bg-primary text-on-primary" : "border-on-surface-variant"}`}>
+        {checked && <Icon name="check" size={16} />}
       </span>
     </button>
   );

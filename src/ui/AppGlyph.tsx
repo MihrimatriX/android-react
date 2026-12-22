@@ -1,63 +1,60 @@
 import type { ReactNode } from "react";
 import { formatDate, useLang, useNow, useSettings, type AppDef } from "../kernel";
 import { Icon } from "./Button";
+import { CALENDAR_TILE, CLOCK_TILE, ICONS } from "./icons";
 
 const rem = (px: number) => `${px / 16}rem`;
 
-/** Analog face with ticking hands; hands follow currentColor so it also works as a themed icon. */
-function ClockFace() {
-  const now = new Date(useNow("second"));
-  const minutes = now.getMinutes() + now.getSeconds() / 60;
-  const hand = (degrees: number, length: number, width: number, color = "currentColor") => (
-    <line x1="50" y1="50" x2="50" y2={50 - length} stroke={color} strokeWidth={width} strokeLinecap="round" transform={`rotate(${degrees} 50 50)`} />
+/** The Clock icon always shows the current time: violet hour hand, black minute hand. */
+function ClockFace({ themed }: { themed: boolean }) {
+  const now = new Date(useNow());
+  const minutes = now.getMinutes();
+  const hand = (degrees: number, length: number, width: number, color: string) => (
+    <line x1="50" y1="50" x2="50" y2={50 - length} stroke={themed ? "currentColor" : color} strokeWidth={width} strokeLinecap="round" transform={`rotate(${degrees} 50 50)`} />
   );
   return (
     <svg viewBox="0 0 100 100" className="size-full">
-      {Array.from({ length: 12 }, (_, tick) => (
-        <circle key={tick} cx="50" cy="15" r={tick % 3 ? 1.6 : 2.8} fill="currentColor" opacity={0.5} transform={`rotate(${tick * 30} 50 50)`} />
-      ))}
-      {hand(((now.getHours() % 12) + minutes / 60) * 30, 19, 7)}
-      {hand(minutes * 6, 29, 5)}
-      {hand(now.getSeconds() * 6, 33, 2, "#e8613c")}
-      <circle cx="50" cy="50" r="4.5" fill="#e8613c" />
+      {themed && <circle cx="50" cy="50" r="31" fill="none" stroke="currentColor" strokeWidth="6" />}
+      {hand(((now.getHours() % 12) + minutes / 60) * 30, themed ? 15 : 25, 6.5, "#8b4df2")}
+      {hand(minutes * 6, themed ? 22 : 36, 7, "#0b0b0c")}
+      <circle cx="50" cy="50" r="4.5" fill={themed ? "currentColor" : "#fff"} stroke={themed ? "currentColor" : "#0b0b0c"} strokeWidth="4" />
     </svg>
   );
 }
 
-function CalendarDate({ size }: { size: number }) {
+/** The Calendar icon shows today: weekday on the band between the binder marks, day underneath. */
+function CalendarDate({ size, themed }: { size: number; themed: boolean }) {
   const lang = useLang();
   const now = useNow();
   return (
-    <span className="flex flex-col items-center leading-none">
-      <span className="font-semibold uppercase" style={{ fontSize: rem(Math.round(size * 0.16)) }}>
-        {formatDate(now, { weekday: "short" }, lang)}
-      </span>
-      <span style={{ fontSize: rem(Math.round(size * 0.42)) }}>{new Date(now).getDate()}</span>
+    <span className="relative size-full text-center leading-none">
+      <span className="absolute inset-x-0 top-[10%] font-semibold uppercase" style={{ fontSize: rem(size * 0.18), color: themed ? undefined : "#fff" }}>{formatDate(now, { weekday: "short" }, lang)}</span>
+      <span className="absolute inset-x-0 top-[41%] font-bold tracking-tight" style={{ fontSize: rem(size * 0.45), color: themed ? undefined : "#0b0b0c" }}>{new Date(now).getDate()}</span>
     </span>
   );
 }
 
-/** Pixel-style adaptive icon colours: a tonal background and a deeper glyph, both from the app's one hue. */
-function iconColors({ hue, chroma = 1 }: AppDef["tint"]): { background: string; glyph: string } {
-  // Same lightness and chroma for every app, so the set reads as one family whatever the hue.
-  return { background: `oklch(0.92 ${0.06 * chroma} ${hue})`, glyph: `oklch(0.45 ${0.15 * chroma} ${hue})` };
-}
+/** An app without artwork of its own gets its symbol on a gradient made from its hue. */
+const fallbackTile = ({ hue, chroma = 1 }: AppDef["tint"]) => `linear-gradient(oklch(0.78 ${0.15 * chroma} ${hue - 8}), oklch(0.56 ${0.2 * chroma} ${hue + 8}))`;
 
 /**
  * The one place app icons are drawn (home, drawer, folders, recents, store, settings).
- * Own colours by default; the wallpaper palette when "Themed icons" is on.
+ * Own artwork by default (see icons.ts); the wallpaper palette when it is applied to icons.
  */
-export function AppGlyph({ app, size = 56 }: { app: AppDef; size?: number }) {
-  const themed = useSettings(state => state.themedIcons);
-  const colors = themed ? undefined : iconColors(app.tint);
+export function AppGlyph({ app, size = 56, themed: forced }: { app: AppDef; size?: number; themed?: boolean }) {
+  const setting = useSettings(state => state.themedIcons);
+  const themed = forced ?? setting;
+  const live = app.liveIcon && { clock: CLOCK_TILE, calendar: CALENDAR_TILE }[app.liveIcon];
+  const art = live ?? ICONS[app.id];
+  let content: ReactNode = null;
+  if (app.liveIcon === "clock") content = <ClockFace themed={themed} />;
+  else if (app.liveIcon === "calendar") content = <CalendarDate size={size} themed={themed} />;
   // An even glyph size keeps it centred on whole pixels.
-  let content: ReactNode = <Icon name={app.icon} filled size={Math.round(size * 0.27) * 2} />;
-  if (app.liveIcon === "clock") content = <ClockFace />;
-  if (app.liveIcon === "calendar") content = <CalendarDate size={size} />;
+  else if (themed || !art) content = <Icon name={app.icon} filled size={Math.round(size * 0.29) * 2} />;
   return (
     <span
-      className={`grid shrink-0 place-items-center rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.24)] ${themed ? "bg-primary-container text-on-primary-container" : ""}`}
-      style={{ width: rem(size), height: rem(size), background: colors?.background, color: colors?.glyph, padding: app.liveIcon === "clock" ? rem(Math.round(size * 0.08)) : undefined }}
+      className={`squircle grid shrink-0 place-items-center overflow-hidden ${themed ? "bg-primary-container text-on-primary-container" : "text-white"}`}
+      style={{ width: rem(size), height: rem(size), background: themed ? undefined : art ? `${art} center / cover` : fallbackTile(app.tint) }}
     >
       {content}
     </span>

@@ -19,13 +19,27 @@ export interface Rect {
   height: number;
 }
 
+/** A window floating over the others (One UI pop-up view), in screen pixels. */
+export interface Popup extends Rect {
+  id: number;
+}
+
 export const useOs = create(() => ({
   tasks: [] as Task[],
+  /** The task that has the user's attention: input, the back key and launches go there. */
   foreground: null as number | null,
+  /** Split screen: two tasks share the screen; `bottom` is null while the second app is being chosen. */
+  split: null as { top: number; bottom: number | null; ratio: number } | null,
+  /** Pop-up windows, the frontmost last. */
+  popups: [] as Popup[],
+  /** The full-screen task under a focused pop-up; null when that is the home screen. */
+  behind: null as number | null,
   recents: false,
   launchFrom: null as Rect | null,
   /** Apps currently holding a live camera or microphone track (privacy indicator). */
   sensing: [] as string[],
+  /** Requests for the position in progress, shown as a blue dot. */
+  locating: 0,
   /** Activities drawn on dark content (camera, viewers) that want light status bar icons. */
   lightBars: [] as number[],
 }));
@@ -43,6 +57,34 @@ export const foregroundTask = (): Task | undefined => {
   return tasks.find(task => task.id === foreground);
 };
 
+const isPopup = (task: number | null) => useOs.getState().popups.some(item => item.id === task);
+const inSplit = (task: number) => {
+  const { split } = useOs.getState();
+  return !!split && (split.top === task || split.bottom === task);
+};
+/** The full-screen window in use, looking past a focused pop-up. */
+const baseTask = () => (isPopup(useOs.getState().foreground) ? useOs.getState().behind : useOs.getState().foreground);
+
+/** What changes on screen when `task` closes: its split partner or whatever is under the pop-up takes the focus. */
+function withoutWindow(task: number) {
+  const { split, popups, foreground, behind } = useOs.getState();
+  const rest = popups.filter(item => item.id !== task);
+  const partner = split?.top === task ? split.bottom : (split?.top ?? null);
+  const base = inSplit(task) ? partner : behind === task ? null : behind;
+  let next: number | null = null;
+  if (inSplit(task)) next = partner;
+  else if (isPopup(task)) next = rest.at(-1)?.id ?? base;
+  return { split: inSplit(task) ? null : split, popups: rest, behind: base, foreground: foreground === task ? next : foreground };
+}
+
+/** Bringing a task to the front keeps split screen only when the task is part of it, or fills its empty half. */
+function windowsFor(task: number) {
+  const { split, popups } = useOs.getState();
+  if (isPopup(task)) return { popups: [...popups.filter(item => item.id !== task), ...popups.filter(item => item.id === task)], behind: baseTask() };
+  if (split?.bottom === null && split.top !== task) return { split: { ...split, bottom: task } };
+  return { split: inSplit(task) ? split : null };
+}
+
 function settle(activities: Activity[], result?: Extras): void {
   for (const activity of activities) {
     results.get(activity.id)?.(result);
@@ -59,14 +101,14 @@ function open(intent: Intent & { app: string }, caller?: number, from?: Rect): P
   if (host) {
     set({ tasks: tasks.map(task => (task === host ? touchTask(task, [...task.activities, activity]) : task)), foreground: host.id, recents: false });
   } else if (existing && intent.action === "MAIN") {
-    set({ tasks: tasks.map(task => (task === existing ? touchTask(task) : task)), foreground: existing.id, recents: false, launchFrom: from ?? null });
+    set({ tasks: tasks.map(task => (task === existing ? touchTask(task) : task)), foreground: existing.id, recents: false, launchFrom: from ?? null, ...windowsFor(existing.id) });
     return Promise.resolve(undefined);
   } else if (existing) {
     settle(existing.activities);
-    set({ tasks: tasks.map(task => (task === existing ? touchTask(task, [activity]) : task)), foreground: existing.id, recents: false, launchFrom: from ?? null });
+    set({ tasks: tasks.map(task => (task === existing ? touchTask(task, [activity]) : task)), foreground: existing.id, recents: false, launchFrom: from ?? null, ...windowsFor(existing.id) });
   } else {
     const task: Task = { id: nextId++, activities: [activity], lastActive: Date.now() };
-    set({ tasks: [...tasks, task], foreground: task.id, recents: false, launchFrom: from ?? null });
+    set({ tasks: [...tasks, task], foreground: task.id, recents: false, launchFrom: from ?? null, ...windowsFor(task.id) });
   }
   return new Promise(resolve => results.set(activity.id, resolve));
 }
@@ -113,19 +155,19 @@ export function finishActivity(id: number, result?: Extras): void {
   if (!task) return;
   settle(task.activities.filter(activity => activity.id === id), result);
   const activities = task.activities.filter(activity => activity.id !== id);
-  const { tasks, foreground } = useOs.getState();
+  const { tasks } = useOs.getState();
   if (activities.length) set({ tasks: tasks.map(item => (item === task ? touchTask(item, activities) : item)) });
-  else set({ tasks: tasks.filter(item => item !== task), foreground: foreground === task.id ? null : foreground });
+  else set({ tasks: tasks.filter(item => item !== task), ...withoutWindow(task.id) });
 }
 
 export function killTask(id: number): void {
-  const { tasks, foreground } = useOs.getState();
+  const { tasks } = useOs.getState();
   const task = tasks.find(item => item.id === id);
   if (!task) return;
   settle(task.activities);
   const rest = tasks.filter(item => item !== task);
   for (const { app } of task.activities) if (!rest.some(item => item.activities.some(activity => activity.app === app))) revokeOnce(app);
-  set({ tasks: rest, foreground: foreground === id ? null : foreground });
+  set({ tasks: rest, ...withoutWindow(id) });
 }
 
 /** Like killing the process: tasks close and the app gets a TERMINATE broadcast to stop background work. */
@@ -134,6 +176,16 @@ export function forceStop(app: string): void {
   for (const task of useOs.getState().tasks.filter(item => item.activities.some(activity => activity.app === app))) killTask(task.id);
   cancelWhere(notification => notification.app === app);
 }
+
+/** Device care's "Optimize now": closes every task but the one in front and returns how many were closed. */
+export function closeBackgroundApps(): number {
+  const { tasks, foreground } = useOs.getState();
+  const background = tasks.filter(task => task.id !== foreground);
+  for (const task of background) killTask(task.id);
+  return background.length;
+}
+
+export const useOpenApps = (): number => useOs(state => state.tasks.length);
 
 export async function uninstallApp(app: string): Promise<void> {
   if (getApp(app)?.system) return;
@@ -150,9 +202,50 @@ export function updateRoutes(activity: number, change: (routes: string[]) => str
   }));
 }
 
-export const goHome = () => set({ foreground: null, recents: false, launchFrom: null });
+export const goHome = () => set({ foreground: null, recents: false, launchFrom: null, split: null });
 export const showRecents = (open: boolean) => set({ recents: open });
-export const switchTo = (id: number) => set(({ tasks }) => ({ foreground: id, recents: false, tasks: tasks.map(task => (task.id === id ? touchTask(task) : task)) }));
+export const switchTo = (id: number) => set(({ tasks }) => ({ foreground: id, recents: false, tasks: tasks.map(task => (task.id === id ? touchTask(task) : task)), ...windowsFor(id) }));
+
+/** Touching a window gives it the focus without reordering recents. */
+export function focusTask(id: number): void {
+  if (useOs.getState().foreground !== id) set({ foreground: id, ...windowsFor(id) });
+}
+
+/** Puts a task in the top half; the next app opened fills the bottom half. */
+export const startSplit = (id: number) => set(({ popups }) => ({ split: { top: id, bottom: null, ratio: 0.5 }, foreground: id, recents: false, popups: popups.filter(item => item.id !== id) }));
+
+/** Dragging the divider past an edge ends split screen with the larger window. */
+export function resizeSplit(ratio: number, done = false): void {
+  const { split } = useOs.getState();
+  if (!split) return;
+  if (!done) return set({ split: { ...split, ratio: Math.min(0.85, Math.max(0.15, ratio)) } });
+  if (ratio > 0.8) set({ split: null, foreground: split.top });
+  else if (ratio < 0.2) set({ split: null, foreground: split.bottom ?? split.top });
+  else set({ split: { ...split, ratio: ratio < 0.42 ? 1 / 3 : ratio > 0.58 ? 2 / 3 : 0.5 } });
+}
+
+export const swapSplit = () => set(({ split }) => ({ split: split?.bottom ? { ...split, top: split.bottom, bottom: split.top } : split }));
+
+/** Turns a task into a pop-up window over whatever else is open. */
+export function openPopup(id: number, rect: Rect, behind = baseTask()): void {
+  set(({ popups, split }) => ({ popups: [...popups.filter(item => item.id !== id), { id, ...rect }], foreground: id, behind: behind === id ? null : behind, recents: false, split: inSplit(id) ? null : split }));
+}
+
+export const movePopup = (id: number, rect: Partial<Rect>) => set(({ popups }) => ({ popups: popups.map(item => (item.id === id ? { ...item, ...rect } : item)) }));
+
+/** The pop-up fills the screen again. */
+export const maximizePopup = (id: number) => set(({ popups }) => ({ popups: popups.filter(item => item.id !== id), foreground: id, split: null }));
+
+export function launchPopup(app: string, rect: Rect): void {
+  const behind = baseTask();
+  // An explicit target never waits for a chooser, so the task exists as soon as this returns.
+  void launch(app);
+  const task = useOs.getState().tasks.find(item => item.activities[0].app === app);
+  if (task) openPopup(task.id, rect, behind);
+}
+
+/** Whether an app window covers the home screen; pop-ups alone leave it usable. */
+export const coversHome = (state: ReturnType<typeof useOs.getState>): boolean => (state.popups.some(item => item.id === state.foreground) ? state.behind : state.foreground) !== null;
 
 /* Back dispatch: newest visible handler first, then in-app routes, then the activity stack, then home. */
 type Owner = number | "system" | "home";
@@ -184,25 +277,36 @@ export function useLightStatusBar(on = true): void {
   }, [on, activity]);
 }
 
-/** True while the calling activity is what the user sees: top of the front task, no overview, screen on. */
+/** Tasks on screen right now: the front one, both halves of split screen and every pop-up. */
+export function isVisible(state: ReturnType<typeof useOs.getState>, task: number): boolean {
+  const { foreground, split, popups, behind } = state;
+  const popup = popups.some(item => item.id === foreground);
+  return foreground === task || (popup && behind === task) || (!!split && coversHome(state) && (split.top === task || split.bottom === task)) || popups.some(item => item.id === task);
+}
+
+/** True while the user can see the calling activity: top of a visible task, no overview, screen on. */
 export function useForeground(): boolean {
   const activity = useContext(ActivityContext);
   const screenOn = usePower(state => state.screenOn);
-  const front = useOs(state => !state.recents && state.tasks.find(task => task.id === state.foreground)?.activities.at(-1)?.id === activity);
+  const front = useOs(state => !state.recents && state.tasks.some(task => task.activities.at(-1)?.id === activity && isVisible(state, task.id)));
   return front && screenOn;
 }
 
-export function back(): void {
+/** The back key. An app that leaves its own page passes `fromApp`: the keyboard and the panels above it do not get in the way then. */
+export function back(fromApp = false): void {
   const { recents, foreground } = useOs.getState();
   const task = recents ? undefined : foregroundTask();
   const top = task?.activities.at(-1);
   let current: Owner = top?.id ?? (foreground === null ? "home" : -1);
   if (recents) current = -1;
-  const handler = backHandlers.findLast(entry => entry.owner === "system" || entry.owner === current);
+  const handler = backHandlers.findLast(entry => (!fromApp && entry.owner === "system") || entry.owner === current);
   if (handler) return handler.run();
   if (recents) return set({ recents: false });
   if (!task || !top) return;
   if (top.routes.length > 1) return updateRoutes(top.id, routes => routes.slice(0, -1));
   if (task.activities.length > 1) return finishActivity(top.id);
+  // At its root a pop-up closes, and a split-screen app leaves the screen to its partner.
+  if (isPopup(task.id)) return killTask(task.id);
+  if (inSplit(task.id)) return set(withoutWindow(task.id));
   goHome();
 }

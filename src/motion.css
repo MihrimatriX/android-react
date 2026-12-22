@@ -146,6 +146,13 @@
   }
 }
 
+@keyframes edge-in {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
 @keyframes unlock-in {
   from {
     opacity: 0;
@@ -186,19 +193,52 @@
   }
 }
 
-@keyframes orbit {
+/* Boot: the model name appears for a moment, then the wordmark breathes behind a passing light. */
+@keyframes splash {
+  20%,
+  80% {
+    opacity: 1;
+  }
+}
+
+@keyframes wordmark {
+  0%,
+  100% {
+    opacity: 0.12;
+    filter: drop-shadow(0 0 0 rgb(120 160 255 / 0));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 18px rgb(120 160 255 / 0.65));
+  }
+}
+
+/* Bixby's orb turns its colours. */
+@keyframes orb {
   to {
     rotate: 360deg;
   }
 }
 
-@keyframes breathe {
+/* Playing music: bars of the equalizer, each with its own delay. */
+@keyframes equalize {
   0%,
   100% {
-    scale: 1;
+    transform: scaleY(0.3);
   }
   50% {
-    scale: 0.5;
+    transform: scaleY(1);
+  }
+}
+
+/* The Now bar's title drifts like a wave while a track plays. */
+@keyframes wave {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
   }
 }
 
@@ -214,4 +254,42 @@
 
 .wallpaper-drift {
   animation: drift 45s ease-in-out infinite alternate;
+}
+
+/* Side panel behind a hamburger button. */
+@keyframes side-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@utility enter-side {
+  animation: side-in calc(320ms * var(--anim)) var(--ease-decelerate) both;
+}
+
+/* Gallery stories: the picture drifts while its bar at the top fills up. */
+@keyframes story-fill {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+@keyframes story-pan {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+.story-bar {
+  animation: story-fill linear both;
+}
+
+.story-pan {
+  animation: story-pan 4s ease-out both;
 }

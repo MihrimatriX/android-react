@@ -43,7 +43,7 @@ export const callerName = (number: string) =>
   queryProvider("contacts").contacts.find(contact => contact.number.replace(/\D/g, "") === number.replace(/\D/g, ""))?.name ?? formatNumber(number);
 
 const signal = (action: string, extras?: Intent["extras"]) => send(useCall.getState().number, { app: "telecom", action, extras });
-const inCall: Intent = { app: DIALER, action: "IN_CALL", showWhenLocked: true };
+export const inCall: Intent = { app: DIALER, action: "IN_CALL", showWhenLocked: true };
 
 function createPeer(stream: MediaStream): RTCPeerConnection {
   const connection = new RTCPeerConnection();
@@ -169,8 +169,8 @@ export function handleSignal(from: string, intent: Intent): void {
     notify(DIALER, {
       id: "call", fullScreen: "call", icon: "call", title: callerName(from), text: pick(S.incoming), intent: inCall,
       actions: [
-        { label: pick(S.decline), icon: "call_end", intent: { app: DIALER, action: "DECLINE" } },
-        { label: pick(S.answer), icon: "call", intent: { ...inCall, extras: { answer: true } } },
+        { label: pick(S.decline), icon: "call_end", tone: "decline", intent: { app: DIALER, action: "DECLINE" } },
+        { label: pick(S.answer), icon: "call", tone: "accept", intent: { ...inCall, extras: { answer: true } } },
       ],
     });
     timer = setTimeout(() => end("missed"), 30000);

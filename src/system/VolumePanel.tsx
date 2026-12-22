@@ -13,9 +13,10 @@ const STREAM_ICON: Record<Stream, string> = { media: "music_note", ring: "ring_v
 
 const poke = () => useUi.setState({ volumeAt: Date.now() });
 
-function setVolume(stream: Stream, value: number): void {
+/** `show` is false where the slider is already on screen, so the panel does not pop up over it. */
+export function setVolume(stream: Stream, value: number, show = true): void {
   useSettings.setState(state => ({ volumes: { ...state.volumes, [stream]: Math.round(Math.min(1, Math.max(0, value)) * 15) / 15 } }));
-  poke();
+  if (show) poke();
 }
 
 /** Hardware volume keys move the media stream in Android's 15 steps. */
@@ -48,12 +49,12 @@ export function VolumePanel() {
 
   if (expanded) {
     return (
-      <div className="enter absolute inset-0 z-[60] flex items-center bg-black/40 p-4" onClick={close}>
-        <div className="pop w-full rounded-4xl bg-surface-high p-6 text-on-surface" onClick={event => event.stopPropagation()}>
+      <div className="enter absolute inset-0 z-[60] flex items-start bg-black/40 px-3 pt-24" onClick={close}>
+        <div className="pop w-full rounded-4xl bg-[#26272e]/85 p-6 text-white ring-1 ring-white/10 backdrop-blur-2xl ring-inset" onClick={event => event.stopPropagation()}>
           {(Object.keys(STREAM_ICON) as Stream[]).map(stream => (
             <div key={stream} className="mb-4">
-              <p className="mb-2 text-label text-on-surface-variant">{t(stream)}</p>
-              <Slider label={t(stream)} icon={STREAM_ICON[stream]} value={volumes[stream]} onChange={value => setVolume(stream, value)} />
+              <p className="mb-2 text-label text-white/75">{t(stream)}</p>
+              <div className="h-14"><Slider label={t(stream)} icon={STREAM_ICON[stream]} value={volumes[stream]} onChange={value => setVolume(stream, value)} /></div>
             </div>
           ))}
           <div className="flex justify-end">
@@ -64,12 +65,12 @@ export function VolumePanel() {
     );
   }
   return (
-    <div className="enter absolute top-1/2 right-3 z-[60] flex -translate-y-1/2 flex-col items-center gap-2 rounded-full bg-surface-high p-2 text-on-surface shadow-xl">
-      <IconButton icon={RINGER_ICON[ringer]} label={t("tileRinger")} variant="tonal" onClick={cycleRinger} />
-      <div className="h-48">
+    <div className="enter absolute top-[16%] right-3 z-[60] flex flex-col items-center gap-1.5 rounded-4xl bg-[#26272e]/75 p-1.5 text-white shadow-xl ring-1 ring-white/10 backdrop-blur-2xl ring-inset">
+      <IconButton icon="more_horiz" label={t("edit")} onClick={() => setExpanded(true)} />
+      <div className="h-44">
         <Slider vertical label={t("media")} icon={volumes.media ? "volume_up" : "volume_off"} value={volumes.media} onChange={value => setVolume("media", value)} />
       </div>
-      <IconButton icon="more_horiz" label={t("edit")} onClick={() => setExpanded(true)} />
+      <IconButton icon={RINGER_ICON[ringer]} label={t("tileRinger")} onClick={cycleRinger} />
     </div>
   );
 }

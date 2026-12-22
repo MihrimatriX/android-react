@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { appStore, COMMON, formatSize, pick, takenPath, uniquePath, useOnline, useT, type AppDef, type AppProps } from "../kernel";
-import { Button, EmptyState, ErrorState, Icon, IconButton, ListItem, Menu, OfflineState, Scaffold, SearchField, Spinner } from "../ui";
+import { Button, EmptyState, ErrorState, Icon, IconButton, ListItem, OfflineState, Scaffold, Sheet, Spinner } from "../ui";
 
 const S = {
   ...COMMON,
-  name: ["Tarayıcı", "Browser"],
+  name: ["İnternet", "Internet"],
   description: ["Sekmeler, yer imleri ve geçmişle web'de gezinin", "Browse the web with tabs, bookmarks and history"],
   address: ["Arayın veya web adresi yazın", "Search or type web address"],
   newTab: ["Yeni sekme", "New tab"],
@@ -16,6 +16,16 @@ const S = {
   forward: ["İleri", "Forward"],
   reload: ["Yenile", "Reload"],
   noBookmarks: ["Yer imi yok", "No bookmarks"],
+  quickAccess: ["Hızlı erişim", "Quick access"],
+  home: ["Başlangıç sayfası", "Home page"],
+  menu: ["Menü", "Menu"],
+  downloads: ["İndirilenler", "Downloads"],
+  secretOn: ["Gizli modu aç", "Turn on Secret mode"],
+  secretOff: ["Gizli modu kapat", "Turn off Secret mode"],
+  secret: ["Gizli mod", "Secret mode"],
+  secretHint: ["Gezdiğiniz sayfalar geçmişe kaydedilmez.", "Pages you visit are not saved to your history."],
+  tabCount: ["{n} sekme", "{n} tabs"],
+  go: ["Git", "Go"],
   noHistory: ["Geçmiş boş", "History is empty"],
   blocked: ["Bu sayfa açılamıyor", "This page can't be opened"],
   blockedHint: ["Adres geçersiz veya yerel ağa ait. Başka bir adres deneyin.", "The address is invalid or points to a local network. Try another address."],
@@ -41,7 +51,23 @@ const useBrowser = appStore("browser", {
   active: 0,
   bookmarks: [] as { url: string; title: string }[],
   visited: [] as { url: string; title: string; time: number }[],
+  secret: false,
 });
+
+const TILE_COLORS = ["#3f7ff0", "#e8504f", "#12a58c", "#ee8a2f", "#7d62e8", "#d6569c"];
+/** A site's tile: its first letter on a colour of its own. */
+function SiteTile({ title, size = 52 }: { title: string; size?: number }) {
+  const color = TILE_COLORS[[...title].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % TILE_COLORS.length];
+  return <span className="squircle grid shrink-0 place-items-center font-bold text-white" style={{ background: color, width: `${size / 16}rem`, height: `${size / 16}rem`, fontSize: `${size / 36}rem` }}>{title.trim()[0]?.toLocaleUpperCase() ?? "?"}</span>;
+}
+
+/** Start page shortcuts: sites that also work without a login or heavy scripts. */
+const QUICK = [
+  { url: "https://tr.wikipedia.org/", title: "Vikipedi" },
+  { url: "https://en.wikipedia.org/", title: "Wikipedia" },
+  { url: "https://developer.mozilla.org/", title: "MDN" },
+  { url: "https://news.ycombinator.com/", title: "Hacker News" },
+];
 
 /** Text with a dot and no spaces is treated as an address; anything else is a search. */
 export function toUrl(input: string): string {
@@ -56,12 +82,13 @@ type Page = { kind: "html"; html: string } | { kind: "file"; url: string; type: 
 function Browser({ intent, route, os }: AppProps) {
   const t = useT(S);
   const online = useOnline();
-  const { tabs, active, bookmarks, visited } = useBrowser();
+  const { tabs, active, bookmarks, visited, secret } = useBrowser();
   const tab = tabs[active] ?? tabs[0];
   const url = tab.history[tab.index] ?? "";
   const [page, setPage] = useState<Page | null>(null);
   const [loading, setLoading] = useState(false);
-  const [address, setAddress] = useState(url);
+  /** What is being typed; null shows the page's own address. */
+  const [address, setAddress] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -89,15 +116,14 @@ function Browser({ intent, route, os }: AppProps) {
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (address.trim()) navigate(address);
+    if (address?.trim()) navigate(address);
+    setAddress(null);
+    (document.activeElement as HTMLElement | null)?.blur();
   };
 
   useEffect(() => {
     if (intent.action === "VIEW" && intent.data) openTab(intent.data);
   }, [intent]);
-  useEffect(() => {
-    setAddress(url);
-  }, [url]);
 
   // Every page goes through the server proxy: it strips frame-blocking headers and adds the link bridge.
   useEffect(() => {
@@ -133,6 +159,7 @@ function Browser({ intent, route, os }: AppProps) {
       if (data.type === "nav" && data.url) navigate(data.url);
       if (data.type === "title" && data.title) {
         updateTab({ title: data.title });
+        if (secret) return;
         useBrowser.setState(state => ({ visited: [{ url, title: data.title ?? url, time: Date.now() }, ...state.visited.filter(entry => entry.url !== url)].slice(0, 200) }));
       }
     };
@@ -156,21 +183,39 @@ function Browser({ intent, route, os }: AppProps) {
 
   if (route === "tabs") {
     return (
-      <Scaffold title={t("tabs")} onBack={os.back} fab={<Button icon="add" onClick={() => openTab()}>{t("newTab")}</Button>}>
-        <div className="grid grid-cols-2 gap-3 p-3">
-          {tabs.map((item, index) => (
-            <div key={item.id} className={`relative h-40 rounded-3xl border p-3 ${index === active ? "border-primary bg-secondary-container" : "border-outline-variant bg-surface-container"}`}>
-              <button type="button" className="size-full text-left text-body" onClick={() => selectTab(index)}>{item.title || t("newTab")}</button>
-              <IconButton icon="close" label={t("close")} className="absolute top-1 right-1" onClick={() => useBrowser.setState(state => ({ tabs: state.tabs.length > 1 ? state.tabs.filter(entry => entry.id !== item.id) : [blankTab()], active: 0 }))} />
-            </div>
-          ))}
+      <Scaffold
+        title={t("tabCount", { n: tabs.length })}
+        onBack={os.back}
+        bottom={
+          <div className="flex gap-2 px-4 py-2 *:h-12 *:flex-1 *:text-title">
+            <Button variant="text" onClick={() => {
+              useBrowser.setState({ secret: !secret });
+              openTab();
+            }}>{t(secret ? "secretOff" : "secretOn")}</Button>
+            <Button variant="text" onClick={() => openTab()}>{t("newTab")}</Button>
+          </div>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 px-3 pb-3">
+          {tabs.map((item, index) => {
+            const name = item.title || t("home");
+            return (
+              <div key={item.id} className={`relative h-52 overflow-hidden rounded-[1.375rem] bg-surface-container ${index === active ? "ring-2 ring-primary" : ""}`}>
+                <button type="button" className="flex size-full flex-col text-left" onClick={() => selectTab(index)}>
+                  <span className="flex h-11 w-full items-center gap-2 pr-10 pl-3"><SiteTile title={name} size={20} /><span className="truncate text-label">{name}</span></span>
+                  <span className="grid w-full flex-1 place-items-center bg-surface-high"><SiteTile title={name} size={56} /></span>
+                </button>
+                <IconButton icon="close" label={t("close")} className="absolute top-0.5 right-0.5" onClick={() => useBrowser.setState(state => ({ tabs: state.tabs.length > 1 ? state.tabs.filter(entry => entry.id !== item.id) : [blankTab()], active: 0 }))} />
+              </div>
+            );
+          })}
         </div>
       </Scaffold>
     );
   }
-  if (route === "bookmarks") return <Scaffold title={t("bookmarks")} onBack={os.back}>{list(bookmarks, t("noBookmarks"), "star")}</Scaffold>;
+  if (route === "bookmarks") return <Scaffold title={t("bookmarks")} onBack={os.back} large>{list(bookmarks, t("noBookmarks"), "star")}</Scaffold>;
   if (route === "history") {
-    return <Scaffold title={t("history")} onBack={os.back} actions={<IconButton icon="delete_sweep" label={t("clearHistory")} onClick={() => useBrowser.setState({ visited: [] })} />}>{list(visited, t("noHistory"), "history")}</Scaffold>;
+    return <Scaffold title={t("history")} onBack={os.back} large actions={<IconButton icon="delete_sweep" label={t("clearHistory")} onClick={() => useBrowser.setState({ visited: [] })} />}>{list(visited, t("noHistory"), "history")}</Scaffold>;
   }
 
   const errorText = (status: number) => {
@@ -182,9 +227,17 @@ function Browser({ intent, route, os }: AppProps) {
     if (!online) return <OfflineState onRetry={() => setAttempt(attempt + 1)} />;
     if (!url) {
       return (
-        <div className="flex flex-col gap-3 p-4">
-          <Icon name="travel_explore" size={64} className="mx-auto mt-10 text-primary" />
-          {bookmarks.slice(0, 8).map(item => <ListItem key={item.url} icon="star" headline={item.title} supporting={item.url} onClick={() => navigate(item.url)} />)}
+        <div className="px-4 pt-7">
+          {secret && <div className="mb-6 rounded-card bg-surface-container p-5 text-center"><Icon name="domino_mask" size={32} /><p className="mt-1 text-title font-semibold">{t("secret")}</p><p className="text-body text-on-surface-variant">{t("secretHint")}</p></div>}
+          <h2 className="px-2 pb-4 text-title font-bold">{t("quickAccess")}</h2>
+          <div className="grid grid-cols-5 gap-y-5">
+            {[...QUICK, ...bookmarks.filter(item => !QUICK.some(site => site.url === item.url))].slice(0, 20).map(item => (
+              <button key={item.url} type="button" onClick={() => navigate(item.url)} className="flex min-w-0 flex-col items-center gap-1.5 px-0.5 transition-transform active:scale-95">
+                <SiteTile title={item.title} />
+                <span className="w-full truncate text-center text-label-sm">{item.title}</span>
+              </button>
+            ))}
+          </div>
         </div>
       );
     }
@@ -196,37 +249,61 @@ function Browser({ intent, route, os }: AppProps) {
     return <iframe ref={frame} title={tab.title || host} sandbox="allow-scripts allow-forms allow-popups" srcDoc={page.html} className="size-full border-0 bg-white" />;
   };
 
+  const editing = address !== null;
+  const tools: Array<[string, string, () => void, boolean?]> = [
+    ["download", t("downloads"), () => void os.startActivity({ app: "files", action: "MAIN", extras: { dir: "/Download" } })],
+    ["history", t("history"), () => os.push("history")],
+    ["star", t("bookmarks"), () => os.push("bookmarks")],
+    ["add_circle", t("newTab"), () => openTab()],
+    ["domino_mask", t(secret ? "secretOff" : "secretOn"), () => {
+      useBrowser.setState({ secret: !secret });
+      openTab();
+    }],
+    ["share", t("share"), () => os.share({ type: "text/plain", text: url }), !url],
+    ["refresh", t("reload"), () => setAttempt(attempt + 1), !url],
+  ];
   return (
     <Scaffold
+      dark={secret}
+      className={secret ? "bg-[#17181c] text-white [--md-surface-container:#26272d] [--md-surface-high:#2f3037] [--md-on-surface-variant:#b9bac2]" : ""}
       bottom={
-        <div className="flex items-center justify-between px-5 py-1">
-          <IconButton icon="arrow_back" label={t("back")} disabled={tab.index <= 0} onClick={() => go(-1)} />
-          <IconButton icon="arrow_forward" label={t("forward")} disabled={tab.index >= tab.history.length - 1} onClick={() => go(1)} />
-          <IconButton icon="refresh" label={t("reload")} disabled={!url} onClick={() => setAttempt(attempt + 1)} />
+        <div className="flex items-center justify-between px-5 py-1.5">
+          <IconButton icon="arrow_back_ios_new" label={t("back")} disabled={tab.index < 0} onClick={() => go(-1)} />
+          <IconButton icon="arrow_forward_ios" label={t("forward")} disabled={tab.index >= tab.history.length - 1} onClick={() => go(1)} />
+          <IconButton icon="home" label={t("home")} disabled={!url} onClick={() => updateTab({ index: -1, title: "" })} />
+          <IconButton icon="bookmarks" label={t("bookmarks")} onClick={() => os.push("bookmarks")} />
           <button type="button" aria-label={t("tabs")} onClick={() => os.push("tabs")} className="ripple grid size-10 place-items-center rounded-full">
-            <span className="grid size-6 place-items-center rounded-md border-2 border-current text-label-sm">{tabs.length}</span>
+            <span className="grid size-5.5 place-items-center rounded-md border-2 border-current text-[0.6875rem] leading-none font-bold">{tabs.length}</span>
           </button>
-          <IconButton icon="more_vert" label={t("more")} onClick={() => setMenu(true)} />
+          <IconButton icon="menu" label={t("menu")} onClick={() => setMenu(true)} />
         </div>
       }
     >
       <div className="flex h-full flex-col">
-        <form className="flex items-center gap-1 px-2 py-2" onSubmit={submit}>
-          <div className="min-w-0 flex-1"><SearchField value={address} onChange={setAddress} placeholder={t("address")} /></div>
-          {url && <IconButton icon="star" selected={bookmarked} label={t("bookmark")} onClick={toggleBookmark} />}
+        <form className="px-3 py-2" onSubmit={submit}>
+          <div className="flex h-11 items-center gap-2 rounded-full bg-surface-high pr-1 pl-4">
+            <Icon name={url && !editing ? (url.startsWith("https") ? "lock" : "info") : "search"} size={20} className="text-on-surface-variant" />
+            <input value={address ?? (url ? host || url : "")} onFocus={event => {
+              setAddress(url);
+              const input = event.currentTarget;
+              setTimeout(() => input.select());
+            }} onBlur={() => setAddress(null)} onChange={event => setAddress(event.target.value)} aria-label={t("address")} placeholder={t("address")} enterKeyHint="go" autoCapitalize="none" spellCheck={false} className={`h-full min-w-0 flex-1 bg-transparent text-body-lg outline-none placeholder:text-on-surface-variant ${editing || !url ? "" : "text-center"}`} />
+            {url && !editing && <IconButton icon="star" size={36} label={t("bookmark")} aria-pressed={bookmarked} className={bookmarked ? "text-[#f0ab1f] [--icon-fill:1]" : ""} onClick={toggleBookmark} />}
+            {url && !editing && <IconButton icon="refresh" size={36} label={t("reload")} onClick={() => setAttempt(attempt + 1)} />}
+          </div>
         </form>
         <div className="relative min-h-0 flex-1">{content()}</div>
       </div>
-      <Menu
-        open={menu}
-        onClose={() => setMenu(false)}
-        items={[
-          { label: t("newTab"), icon: "add", onClick: () => openTab() },
-          { label: t("bookmarks"), icon: "star", onClick: () => os.push("bookmarks") },
-          { label: t("history"), icon: "history", onClick: () => os.push("history") },
-          ...(url ? [{ label: t("share"), icon: "share", onClick: () => os.share({ type: "text/plain", text: url }) }] : []),
-        ]}
-      />
+      <Sheet open={menu} onClose={() => setMenu(false)}>
+        <div className="grid grid-cols-4 gap-y-2 px-3 pb-4">
+          {tools.map(([icon, label, run, disabled]) => (
+            <button key={label} type="button" disabled={disabled} onClick={() => {
+              setMenu(false);
+              run();
+            }} className="ripple flex flex-col items-center gap-1.5 rounded-2xl px-1 py-3 text-center text-label-sm disabled:opacity-35"><Icon name={icon} size={26} />{label}</button>
+          ))}
+        </div>
+      </Sheet>
     </Scaffold>
   );
 }
@@ -235,7 +312,7 @@ export default {
   id: "browser",
   name: S.name,
   icon: "public",
-  tint: { hue: 205 },
+  tint: { hue: 268 },
   description: S.description,
   channels: { downloads: { name: S.channel, importance: "default" } },
   permissions: ["notifications"],
