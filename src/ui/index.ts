@@ -1,10 +1,13 @@
 export { AppGlyph } from "./AppGlyph";
 export { Button, Chip, Fab, Icon, IconButton } from "./Button";
-export { Dialog, Menu, Sheet } from "./Dialog";
+export { Dialog, Menu, PanelItem, Sheet, SidePanel } from "./Dialog";
 export { useDrag, useFrame, useLongPress } from "./gesture";
 export { Avatar, ListItem, Subheader } from "./ListItem";
 export { BottomNav, Scaffold } from "./Scaffold";
 export { EmptyState, ErrorState, Loading, OfflineState, PermissionState, ProgressRing, Spinner } from "./States";
 export { Checkbox, Radio, Slider, Switch } from "./Switch";
 export { SearchField, TextField } from "./TextField";
+export { SamsungMark } from "./Logo";
 export { PatternPad, PinPad } from "./LockPads";
+export { CLOCK_STYLES, LockClock } from "./LockClock";
+export { Wheel } from "./Wheel";

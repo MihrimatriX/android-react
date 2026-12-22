@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { getApp, haptic, useInstalledApps, useT, type AppDef } from "../kernel";
-import { launch, useOs } from "../kernel/os";
-import { usePower } from "../kernel/power";
+import { useShallow } from "zustand/react/shallow";
+import { getApp, haptic, pick, useBackHandler, useInstalledApps, useSettings, useT, type AppDef } from "../kernel";
+import { coversHome, launch, useOs } from "../kernel/os";
+import { screenOff, usePower } from "../kernel/power";
 import { Icon } from "../ui";
 import { AppIcon } from "./AppIcon";
-import { AppMenu, Drawer, UninstallDialog, type MenuTarget } from "./Drawer";
+import { AppMenu, Drawer, PageDots, UninstallDialog, type MenuTarget } from "./Drawer";
 import { CELLS, COLUMNS, ROWS, moveItem, pageCount, sync, useHome, type HomeItem } from "./home";
-import { FolderIcon, FolderView, Widgets } from "./HomeParts";
+import { FolderTile, FolderView, SearchBar, Widgets } from "./HomeParts";
+import { openSettings } from "./tiles";
 import { S } from "./strings";
-import { pullShade, releaseShade, screenRect, toScreen, useUi } from "./store";
+import { aimShade, pullShade, releaseShade, screenRect, toScreen, useUi } from "./store";
 
 interface Gesture {
   x: number;
@@ -19,15 +21,41 @@ interface Gesture {
   timer?: ReturnType<typeof setTimeout>;
 }
 
-// Whole, even-pixel rows and 98px columns (like Android's int cell sizes), so centred icons never sit on half pixels.
-const ROW_TRACKS = "grid-rows-[repeat(5,round(down,20%,2px))]";
+// Whole, even-pixel rows and columns (like Android's int cell sizes), so centred icons never sit on half pixels.
+const ROW_TRACKS = "grid-rows-[repeat(6,round(down,16.66%,2px))]";
+
+/** One UI home edit mode: holding an empty spot shrinks the page and offers home screen tools underneath. */
+function HomeEditor({ onClose }: { onClose: () => void }) {
+  const t = useT(S);
+  useBackHandler(onClose, true, "home");
+  const tool = (icon: string, label: string, run: () => void) => (
+    <button
+      type="button"
+      onClick={() => {
+        onClose();
+        run();
+      }}
+      className="flex w-24 flex-col items-center gap-2 text-center text-body-sm text-white"
+    >
+      <span className="ripple grid size-12 place-items-center rounded-full bg-white/20"><Icon name={icon} /></span>
+      {label}
+    </button>
+  );
+  return (
+    <div className="enter absolute inset-x-0 bottom-0 z-20 flex h-32 items-start justify-center gap-3" onClick={onClose}>
+      {tool("palette", t("wallpaperAndStyle"), () => openSettings("wallpaper"))}
+      {tool("apps", t("apps"), () => useUi.setState({ drawer: true }))}
+      {tool("settings", t("homeSettings"), () => openSettings("home"))}
+    </div>
+  );
+}
 
 export function Launcher() {
   const t = useT(S);
   const apps = useInstalledApps();
   const ids = useMemo(() => apps.map(app => app.id), [apps]);
   const layout = useHome();
-  const appOpen = useOs(state => state.foreground !== null);
+  const appOpen = useOs(coversHome);
   const locked = usePower(state => state.locked);
   const drawer = useUi(state => state.drawer);
   const [page, setPage] = useState(0);
@@ -36,13 +64,16 @@ export function Launcher() {
   const [menu, setMenu] = useState<MenuTarget | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [uninstall, setUninstall] = useState<string | null>(null);
-  const [searchFocus, setSearchFocus] = useState(false);
+  const [editing, setEditing] = useState(false);
   const gesture = useRef<Gesture | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const edgeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Time of the last tap on an empty spot; a second one soon after turns the screen off. */
+  const emptyTap = useRef(0);
+  const { finder, doubleTapSleep } = useSettings(useShallow(state => ({ finder: state.finder, doubleTapSleep: state.doubleTapSleep })));
 
   useEffect(() => {
-    useHome.setState(sync(useHome.getState(), ids));
+    useHome.setState(sync(useHome.getState(), ids, pick(S.tools)));
   }, [ids]);
   const pages = pageCount(layout.items) + (dragged ? 1 : 0);
   useEffect(() => {
@@ -51,8 +82,19 @@ export function Launcher() {
   useEffect(() => {
     useUi.setState({ homePage: page });
   }, [page]);
+  useEffect(
+    () =>
+      useUi.subscribe((state, before) => {
+        if (state.homeSignal === before.homeSignal) return;
+        setFolder(null);
+        setEditing(false);
+        setMenu(null);
+        setPage(0);
+      }),
+    [],
+  );
 
-  // Like Pixel, the icon wave replays whenever home comes back into view; unlocking also zooms in.
+  // The icon wave replays whenever home comes back into view; unlocking also zooms in.
   const [entrance, setEntrance] = useState({ key: 0, unlock: false });
   const previous = useRef({ appOpen, locked });
   useEffect(() => {
@@ -88,7 +130,19 @@ export function Launcher() {
   };
 
   const onDown = (event: PointerEvent) => {
-    if (!gesture.current) gesture.current = { x: event.clientX, y: event.clientY };
+    aimShade(event.clientX);
+    // Overlays inside the launcher handle their own gestures.
+    if (gesture.current || drawer || folder || editing) return;
+    const current: Gesture = { x: event.clientX, y: event.clientY };
+    const empty = !(event.target as Element).closest("button, input");
+    if (empty && !menu) {
+      current.timer = setTimeout(() => {
+        haptic("medium");
+        gesture.current = null;
+        setEditing(true);
+      }, 550);
+    }
+    gesture.current = current;
   };
 
   const onMove = (event: PointerEvent) => {
@@ -130,11 +184,13 @@ export function Launcher() {
       return;
     }
     setSwipe(0);
-    if (current.axis === "x" && Math.abs(dx) > 60) setPage(value => Math.max(0, Math.min(pages - 1, value + (dx < 0 ? 1 : -1))));
-    if (current.axis === "y" && dy < -50) {
-      setSearchFocus(false);
-      useUi.setState({ drawer: true });
+    if (!current.axis && !current.item && !(event.target as Element).closest("button, input")) {
+      if (doubleTapSleep && emptyTap.current && event.timeStamp - emptyTap.current < 320) screenOff();
+      emptyTap.current = event.timeStamp;
     }
+    if (current.axis === "x" && dx > 60 && page === 0) return void launch("brief");
+    if (current.axis === "x" && Math.abs(dx) > 60) setPage(value => Math.max(0, Math.min(pages - 1, value + (dx < 0 ? 1 : -1))));
+    if (current.axis === "y" && dy < -50) useUi.setState({ drawer: true });
     if (useUi.getState().shadeDrag !== null) releaseShade(dy, 0);
   };
 
@@ -144,9 +200,9 @@ export function Launcher() {
   return (
     <div
       data-launcher
-      inert={appOpen}
+      inert={appOpen || locked}
       className="absolute inset-0 z-[5] flex touch-none flex-col"
-      style={{ paddingTop: "var(--inset-top)", paddingBottom: "var(--inset-bottom)" }}
+      style={{ paddingTop: "calc(var(--inset-top) + 2rem)", paddingBottom: "var(--inset-bottom)" }}
       onPointerDown={onDown}
       onPointerMove={onMove}
       onPointerUp={onUp}
@@ -158,12 +214,14 @@ export function Launcher() {
           {dragged.item.app && !getApp(dragged.item.app)?.system && <span className="flex items-center gap-2"><Icon name="delete" />{t("uninstall")}</span>}
         </div>
       )}
+      <div className={`anim flex min-h-0 flex-1 flex-col ${drawer || openFolder ? "scale-95 opacity-0" : ""} ${editing ? "-translate-y-14 scale-[0.8] rounded-4xl bg-white/10 ring-1 ring-white/25" : ""}`} inert={editing || drawer}>
       <div key={entrance.key} className={`flex min-h-0 flex-1 flex-col ${entrance.unlock ? "unlock-in" : ""}`}>
         <div className="relative min-h-0 flex-1 overflow-hidden">
           <div className={`flex h-full ${swipe ? "" : "anim"}`} style={{ transform: `translateX(calc(${-page * 100}% + ${swipe}px))` }}>
             {Array.from({ length: pages }, (_, index) => (
-              <div key={index} ref={index === page ? grid : undefined} className={`grid h-full w-full shrink-0 grid-cols-4 px-2.5 ${ROW_TRACKS}`}>
+              <div key={index} ref={index === page ? grid : undefined} className={`grid h-full w-full shrink-0 grid-cols-4 px-[0.9375rem] ${ROW_TRACKS}`}>
                 {index === 0 && <Widgets />}
+                {index === 0 && finder && <SearchBar />}
                 {layout.items.filter(item => item.page === index && item.cell < CELLS).map(item => {
                   const app = item.app ? getApp(item.app) : undefined;
                   const hidden = dragged?.moved && dragged.item.id === item.id;
@@ -176,12 +234,7 @@ export function Launcher() {
                       style={{ ...wave(Math.floor(item.cell / COLUMNS)), gridColumn: (item.cell % COLUMNS) + 1, gridRow: Math.floor(item.cell / COLUMNS) + 1 }}
                     >
                       {app && <AppIcon app={app} onWallpaper />}
-                      {item.folder && (
-                        <span className="flex w-full flex-col items-center gap-1.5">
-                          <FolderIcon apps={item.folder.apps} />
-                          <span className="w-full truncate text-center text-body-sm text-white [text-shadow:0_1px_2px_rgb(0_0_0/0.45)]">{item.folder.name || t("folder")}</span>
-                        </span>
-                      )}
+                      {item.folder && <FolderTile name={item.folder.name} apps={item.folder.apps} />}
                     </div>
                   );
                 })}
@@ -189,33 +242,21 @@ export function Launcher() {
             ))}
           </div>
         </div>
-        <div className="flex justify-center gap-1.5 py-2">
-          {Array.from({ length: pages }, (_, index) => <span key={index} className={`size-1.5 rounded-full ${index === page ? "bg-white" : "bg-white/40"}`} />)}
-        </div>
-        <div className="grid grid-cols-4 px-2.5 pb-3">
+        <PageDots count={pages} current={page} onFeed={() => void launch("brief")} />
+        <div className="grid grid-cols-4 px-[0.9375rem] pt-4.5 pb-3.5">
           {layout.dock.flatMap(id => getApp(id) ?? []).map(app => (
             <AppIcon key={app.id} app={app} label={false} className="rise" style={wave(5)} onClick={event => void launch(app.id, screenRect(event.currentTarget))} />
           ))}
         </div>
-        <button
-          type="button"
-          aria-label={t("search")}
-          onClick={() => {
-            setSearchFocus(true);
-            useUi.setState({ drawer: true });
-          }}
-          className="mx-4 mb-3 flex h-14 items-center gap-3 rounded-full bg-surface-high/90 px-5 text-body-lg text-on-surface-variant backdrop-blur"
-        >
-          <Icon name="search" />
-          {t("search")}
-        </button>
       </div>
+      </div>
+      {editing && <HomeEditor onClose={() => setEditing(false)} />}
       {dragged?.moved && dragged.item.app && getApp(dragged.item.app) && (
         <div className="pointer-events-none absolute z-50 scale-110" style={{ left: toScreen(dragged.x, 0).x - 28, top: toScreen(0, dragged.y).y - 28 }}>
           <AppIcon app={getApp(dragged.item.app) as AppDef} label={false} />
         </div>
       )}
-      {drawer && <Drawer focusSearch={searchFocus} onMenu={setMenu} />}
+      {drawer && <Drawer onMenu={setMenu} />}
       {openFolder && <FolderView item={openFolder} onClose={() => setFolder(null)} onMenu={setMenu} />}
       {menu && <AppMenu target={menu} onClose={() => setMenu(null)} onUninstall={setUninstall} />}
       <UninstallDialog app={uninstall} onClose={() => setUninstall(null)} />

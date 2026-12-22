@@ -8,7 +8,11 @@ import { ask } from "./system";
 import type { Grant, Permission } from "./types";
 
 /** Saved decisions per app. "once" grants live only in memory and die with the app's task. */
-export const useGrants = persisted("system/permissions", { grants: {} as Record<string, Partial<Record<Permission, Grant>>> });
+export const useGrants = persisted("system/permissions", {
+  grants: {} as Record<string, Partial<Record<Permission, Grant>>>,
+  /** Apps that only get an approximate location. */
+  approximate: [] as string[],
+});
 const useOnce = create<{ once: Record<string, Permission[]> }>(() => ({ once: {} }));
 
 /** Camera, microphone and location are the only ones Android offers "Only this time" for. */
@@ -16,7 +20,14 @@ const ONE_TIME: Permission[] = ["camera", "microphone", "location"];
 
 export function grantOf(app: string, permission: Permission): Grant | undefined {
   if (useOnce.getState().once[app]?.includes(permission)) return "once";
-  return useGrants.getState().grants[app]?.[permission];
+  return useGrants.getState().grants[app]?.[permission] ?? defaultGrant(app, permission);
+}
+
+/** Apps that ship with the phone may notify from the start and have what the maker granted; apps from the store have to ask. */
+export function defaultGrant(app: string, permission: Permission): Grant | undefined {
+  const definition = getApp(app);
+  const shipped = !!definition && (definition.preinstalled !== false || !!definition.system);
+  return shipped && (permission === "notifications" || definition.granted?.includes(permission)) ? "granted" : undefined;
 }
 
 export const isGranted = (app: string, permission: Permission): boolean => {
@@ -27,6 +38,15 @@ export const isGranted = (app: string, permission: Permission): boolean => {
 export function setGrant(app: string, permission: Permission, grant: Grant | undefined): void {
   useGrants.setState(state => ({ grants: { ...state.grants, [app]: { ...state.grants[app], [permission]: grant } } }));
 }
+
+export const isPrecise = (app: string): boolean => !useGrants.getState().approximate.includes(app);
+
+export function setPrecise(app: string, precise: boolean): void {
+  useGrants.setState(({ approximate }) => ({ approximate: precise ? approximate.filter(id => id !== app) : [...new Set([...approximate, app])] }));
+}
+
+/** The location dialog adds this to its answer when "Approximate" was selected. */
+export const APPROXIMATE = "~";
 
 const inflight = new Map<string, Promise<boolean>>();
 
@@ -44,7 +64,11 @@ async function decide(app: string, permission: Permission): Promise<boolean> {
   if (isGranted(app, permission)) return true;
   const previous = grantOf(app, permission);
   if (previous === "blocked") return false;
-  const choice = await ask({ kind: "permission", app, permission, once: ONE_TIME.includes(permission) });
+  const reply = await ask({ kind: "permission", app, permission, once: ONE_TIME.includes(permission) });
+  // The dialog went away without an answer (home button): nothing is decided, so the app may ask again.
+  if (reply === null) return false;
+  const choice = reply.replace(APPROXIMATE, "");
+  if (permission === "location" && choice !== "denied") setPrecise(app, !reply.endsWith(APPROXIMATE));
   if (choice === "once") {
     useOnce.setState(state => ({ once: { ...state.once, [app]: [...(state.once[app] ?? []), permission] } }));
     return true;

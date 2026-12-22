@@ -9,16 +9,19 @@ import { getSettings, setSettings } from "./settings";
 import { play } from "./sound";
 import { deviceId, hydrate, wipe } from "./storage";
 import type { Notification } from "./types";
+import { trackUsage } from "./usage";
 
 /** Boot phase, lock state and the screen's power, including the inactivity timeout. */
 export const usePower = create(() => ({
-  phase: "boot" as "boot" | "setup" | "ready",
+  phase: "boot" as "off" | "boot" | "setup" | "ready",
   locked: true,
   screenOn: true,
   dimmed: false,
 }));
 
-const BOOT_ANIMATION_MS = 2400;
+const BOOT_ANIMATION_MS = 3300;
+/** Kept per tab, so a phone that was switched off stays off when its page reloads. */
+const OFF_KEY = "webdroid.off";
 let lastInput = Date.now();
 
 /** New notifications light up a sleeping screen (Pixel's "wake screen for notifications"). */
@@ -28,9 +31,11 @@ function wakeForNotifications(state: { list: Notification[] }, previous: { list:
 }
 
 export async function boot(): Promise<void> {
+  if (sessionStorage.getItem(OFF_KEY)) return usePower.setState({ phase: "off", screenOn: false });
   const started = Date.now();
   // Subscribed here rather than at module load: kernel modules import each other in a cycle.
   useNotifications.subscribe(wakeForNotifications);
+  trackUsage();
   await hydrate();
   reconcileInstalled();
   await loadIndex();
@@ -63,7 +68,25 @@ export function wake(): void {
   if (!usePower.getState().screenOn) usePower.setState({ screenOn: true });
 }
 
-export const power = () => (usePower.getState().screenOn ? screenOff() : wake());
+/** Restarting reloads the page: every app process ends and the kernel boots from saved state. */
+export const restart = () => location.reload();
+
+export function powerOff(): void {
+  sessionStorage.setItem(OFF_KEY, "1");
+  restart();
+}
+
+function powerOn(): void {
+  sessionStorage.removeItem(OFF_KEY);
+  usePower.setState({ phase: "boot", screenOn: true });
+  void boot();
+}
+
+export function power(): void {
+  if (usePower.getState().phase === "off") powerOn();
+  else if (usePower.getState().screenOn) screenOff();
+  else wake();
+}
 
 export function unlock(): void {
   play("unlock");
@@ -83,7 +106,8 @@ export const lockNow = () => usePower.setState({ locked: getSettings().lock.kind
 every(1000, () => {
   const { screenOn, phase, dimmed } = usePower.getState();
   if (!screenOn || phase !== "ready") return;
-  if (useWake.getState().owners.length) lastInput = Date.now();
+  // A ringing call or alarm keeps the screen on too, until it is answered.
+  if (useWake.getState().owners.length || useNotifications.getState().list.some(item => item.fullScreen)) lastInput = Date.now();
   const idle = Date.now() - lastInput;
   const limit = getSettings().screenTimeout * 1000;
   if (idle >= limit) screenOff();

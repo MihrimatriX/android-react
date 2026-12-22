@@ -39,7 +39,7 @@ function alert(notification: Notification): void {
   const { dnd } = getSettings();
   if (notification.fullScreen) {
     if (dnd && notification.fullScreen === "call") return;
-    const stopSound = loop(notification.fullScreen === "call" ? "ring" : "alarm");
+    const stopSound = notification.silent ? () => {} : loop(notification.fullScreen === "call" ? "ring" : "alarm");
     vibrate(600);
     const buzz = setInterval(() => vibrate(600), 1500);
     ringing.set(notification.id, () => {

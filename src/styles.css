@@ -8,7 +8,8 @@
 
 /* inline: colours must resolve on .device, where the seed-derived --md-* roles live, not on :root. */
 @theme inline {
-  --font-sans: "Roboto Flex", Roboto, "Segoe UI", system-ui, sans-serif;
+  /* Figtree is the closest free relative of One UI Sans: round bowls, open apertures, sturdy medium weights. */
+  --font-sans: Figtree, "SamsungOne", Roboto, "Segoe UI", system-ui, sans-serif;
   --color-primary: var(--md-primary);
   --color-on-primary: var(--md-on-primary);
   --color-primary-container: var(--md-primary-container);
@@ -37,7 +38,7 @@
 }
 
 @theme inline {
-  /* Material 3 type scale; only text follows the font-size setting, like sp on Android. */
+  /* Type scale; only text follows the font-size setting, like sp on Android. */
   --text-display: calc(3.5625rem * var(--font-scale, 1));
   --text-display--line-height: round(4rem * var(--font-scale, 1), 1px);
   --text-headline-lg: calc(2rem * var(--font-scale, 1));
@@ -60,6 +61,11 @@
   --text-body--line-height: round(1.25rem * var(--font-scale, 1), 1px);
   --text-body-sm: calc(0.75rem * var(--font-scale, 1));
   --text-body-sm--line-height: round(1rem * var(--font-scale, 1), 1px);
+  /* One UI list rows: 17sp name over a 13sp note. */
+  --text-row: calc(1.0625rem * var(--font-scale, 1));
+  --text-row--line-height: round(1.5rem * var(--font-scale, 1), 1px);
+  --text-note: calc(0.8125rem * var(--font-scale, 1));
+  --text-note--line-height: round(1.125rem * var(--font-scale, 1), 1px);
   --text-label: calc(0.875rem * var(--font-scale, 1));
   --text-label--line-height: round(1.25rem * var(--font-scale, 1), 1px);
   --text-label--font-weight: 500;
@@ -67,7 +73,9 @@
   --text-label-sm--line-height: round(1rem * var(--font-scale, 1), 1px);
   --text-label-sm--font-weight: 500;
 
-  --radius-4xl: 1.75rem;
+  --radius-4xl: 2rem;
+  /* One UI 8 cards: 26dp. */
+  --radius-card: 1.625rem;
   --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
   --ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
   --ease-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
@@ -102,6 +110,69 @@ body {
 
 .device * {
   scrollbar-width: none;
+}
+
+/* Accessibility > Bold font: a hairline stroke thickens every weight without re-flowing the text. */
+.device[data-bold="true"] {
+  -webkit-text-stroke: 0.4px currentColor;
+}
+
+/* One UI icon shape: a true superellipse where the browser has corner-shape, a close rounded square elsewhere. */
+.squircle {
+  border-radius: 38%;
+}
+
+@supports (corner-shape: squircle) {
+  .squircle {
+    border-radius: 50%;
+    corner-shape: squircle;
+  }
+}
+
+/*
+ * One UI groups rows into rounded cards on the grey window. Any run of consecutive list items becomes
+ * one card, so apps keep writing plain lists and a Subheader (or any other element) starts a new card.
+ */
+.card-row {
+  position: relative;
+  margin-inline: 0.75rem;
+  background-color: var(--md-surface-container);
+}
+
+.card-row:first-child,
+:not(.card-row) + .card-row {
+  border-top-left-radius: 1.625rem;
+  border-top-right-radius: 1.625rem;
+}
+
+.card-row:last-child,
+.card-row:has(+ :not(.card-row)) {
+  border-bottom-left-radius: 1.625rem;
+  border-bottom-right-radius: 1.625rem;
+}
+
+/* The hairline between rows starts where the text does. */
+.card-row + .card-row::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 1.25rem;
+  left: 1.25rem;
+  height: 1px;
+  background: var(--md-outline-variant);
+  opacity: 0.7;
+}
+
+.card-row.with-icon + .card-row.with-icon::after {
+  left: 3.75rem;
+}
+
+.card-row.with-picture + .card-row.with-picture::after {
+  left: 4.25rem;
+}
+
+.card-row.selected {
+  background-color: var(--md-primary-container);
 }
 
 .icon {

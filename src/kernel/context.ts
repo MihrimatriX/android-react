@@ -3,7 +3,7 @@ import { copyFile, mkdir, moveFile, readFile, removeFile, writeFile } from "./fs
 import { COMMON, pick } from "./i18n";
 import { cancel, notify } from "./notifications";
 import { back, finishActivity, share, startActivity, updateRoutes, useOs } from "./os";
-import { requestPermission } from "./permissions";
+import { isPrecise, requestPermission } from "./permissions";
 import { send } from "./push";
 import { getSettings, isOnline, setSettings } from "./settings";
 import { play } from "./sound";
@@ -21,6 +21,9 @@ function refreshSensing(): void {
   useOs.setState({ sensing: [...new Set(live.map(item => item.app))] });
 }
 
+/** An approximate position: rounded to a grid of about two kilometres. */
+const blur = (degrees: number) => Math.round(degrees * 50) / 50;
+
 /** Named like the DOM error so apps handle a kernel refusal and a browser refusal the same way. */
 class PermissionDenied extends Error {
   name = "NotAllowedError";
@@ -37,7 +40,11 @@ export function makeOs(app: string, activity?: number): Os {
     finish: result => activity !== undefined && finishActivity(activity, result),
     push: route => activity !== undefined && updateRoutes(activity, routes => [...routes, route]),
     replace: route => activity !== undefined && updateRoutes(activity, routes => [...routes.slice(0, -1), route]),
-    back,
+    back() {
+      // The page goes away with its text field, so the keyboard closes with it.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      back(true);
+    },
     notify: notification => notify(app, notification),
     cancel,
     toast,
@@ -60,9 +67,13 @@ export function makeOs(app: string, activity?: number): Os {
     },
     async locate() {
       if (!(await requestPermission(app, "location"))) throw new PermissionDenied("location");
-      return new Promise((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(({ coords }) => resolve({ lat: coords.latitude, lng: coords.longitude }), reject, { timeout: 10000 }),
+      const count = (change: number) => useOs.setState(({ locating }) => ({ locating: locating + change }));
+      count(1);
+      const position = new Promise<{ lat: number; lng: number }>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(({ coords }) => resolve(isPrecise(app) ? { lat: coords.latitude, lng: coords.longitude } : { lat: blur(coords.latitude), lng: blur(coords.longitude) }), reject, { timeout: 10000 }),
       );
+      // The dot stays for a moment, or a quick answer would never be seen.
+      return position.finally(() => setTimeout(() => count(-1), 2500));
     },
     fetch: (url, init) => (isOnline() ? fetch(url, init) : Promise.reject(new Error(pick(COMMON.offline)))),
     send: (to, intent, queue) => send(to, { ...intent, app }, queue),

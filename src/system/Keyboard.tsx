@@ -1,18 +1,23 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { feedback, useBackHandler, useLang, useSettings } from "../kernel";
+import { feedback, useBackHandler, useLang, useSettings, useT } from "../kernel";
 import { Icon } from "../ui";
+import { S } from "./strings";
 import { useUi } from "./store";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-type Page = "letters" | "symbols" | "more";
+type Page = "letters" | "symbols" | "more" | "digits";
 
 const BOTTOM = ["page", "lang", ",", "space", ".", "enter"];
+const NUMBERS = "1234567890";
+const EMOJI = Array.from("😀😃😄😁😆😅😂🤣😊😇🙂😉😍🥰😘😋😛😜🤪🤔🤗🤭😐😏🙄😬😴😷🤒😎🥳😕😟😮😳🥺😢😭😱😡👍👎👏🙌🙏💪👋🤝✌🤞👌👀💯🔥✨🎉🎂🎁❤🧡💛💚💙💜💔☀🌙⭐🌈☕🍕🍎🚗🏠⚽🎵📷📱💡✅❌❓❗");
 const LETTERS = {
   tr: ["qwertyuıopğü", "asdfghjklşi", "⇧zxcvbnmöç⌫"],
   en: ["qwertyuiop", "asdfghjkl", "⇧zxcvbnm⌫"],
 };
-const SYMBOLS = ["1234567890", "@#₺_&-+()/", "⇧*\"':;!?⌫"];
-const MORE = ["~`|•√π÷×¶∆", "£€$^°={}\\%", "⇧©®™✓[]<>⌫"];
+const SYMBOLS = ["+×÷=/_€£₺$", "!@#%^&*()-", "⇧'\":;,?`⌫"];
+const MORE = ["~\\|•√π¶∆°§", "{}[]<>«»¿¡", "⇧©®™✓¢¥₩⌫"];
+/** The number pad for phone numbers and amounts, with the deleting and finishing keys on the right. */
+const DIGITS = { tel: ["123⌫", "456-", "789+", "*0#"], number: ["123⌫", "456-", "789.", "/0,"] };
 const TEXT_TYPES = ["text", "search", "email", "url", "tel", "password", "number", ""];
 
 const isField = (element: Element | null): element is Field =>
@@ -46,6 +51,7 @@ function pressEnter(field: Field): void {
 const sentenceStart = (field: Field) => /(^|[.!?]\s+)$/.test(field.value.slice(0, field.selectionStart ?? field.value.length));
 
 export function Keyboard() {
+  const t = useT(S);
   const systemLang = useLang();
   const navMode = useSettings(state => state.navMode);
   const [field, setField] = useState<Field | null>(null);
@@ -53,6 +59,7 @@ export function Keyboard() {
   const [page, setPage] = useState<Page>("letters");
   const [shift, setShift] = useState<"off" | "once" | "lock">("off");
   const [pressed, setPressed] = useState<string | null>(null);
+  const [emoji, setEmoji] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const repeat = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lastShift = useRef(0);
@@ -68,8 +75,9 @@ export function Keyboard() {
       target.dataset.mode ??= target.inputMode || target.type;
       target.inputMode = "none";
       setField(target);
-      setPage(["numeric", "decimal", "tel", "number"].includes(target.dataset.mode) ? "symbols" : "letters");
+      setPage(["numeric", "decimal", "tel", "number"].includes(target.dataset.mode) ? "digits" : "letters");
       setShift(target.value ? "off" : "once");
+      setEmoji(false);
     };
     const onBlur = () => setTimeout(() => !isField(document.activeElement) && setField(null), 50);
     // A hardware keyboard replaces the on-screen one, as on Android.
@@ -84,9 +92,11 @@ export function Keyboard() {
     };
   }, []);
   useLayoutEffect(() => {
-    useUi.setState({ keyboardHeight: field ? (ref.current?.offsetHeight ?? 0) : 0 });
+    // The keyboard also covers the navigation bar area, which --inset-bottom already counts.
+    const covered = (navMode === "gesture" ? 1.5 : 3) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+    useUi.setState({ keyboardHeight: field ? Math.max(0, (ref.current?.offsetHeight ?? 0) - covered) : 0 });
     field?.scrollIntoView({ block: "nearest" });
-  }, [field]);
+  }, [field, emoji, navMode]);
   useBackHandler(() => field?.blur(), !!field);
 
   if (!field) return null;
@@ -132,46 +142,75 @@ export function Keyboard() {
     clearTimeout(repeat.current);
     setPressed(null);
   };
-  const rows = { letters: LETTERS[lang], symbols: SYMBOLS, more: MORE }[page];
+  const pad = page === "digits";
+  let lines: string[][];
+  if (pad) lines = DIGITS[field.dataset.mode === "tel" ? "tel" : "number"].map((row, index) => (index === 3 ? [...row, "enter"] : [...row]));
+  else lines = [...[NUMBERS, ...{ letters: LETTERS[lang], symbols: SYMBOLS, more: MORE }[page]].map(row => [...row]), BOTTOM];
   const label = (key: string): ReactNode => {
     if (key === "⌫") return <Icon name="backspace" size={20} />;
     if (key === "⇧" && page === "letters") return <Icon name={shift === "lock" ? "keyboard_capslock" : "shift"} filled={upper} size={20} />;
-    if (key === "⇧") return page === "symbols" ? "=\\<" : "?123";
+    if (key === "⇧") return page === "symbols" ? "1/2" : "2/2";
     if (key === "enter") return <Icon name={field instanceof HTMLTextAreaElement ? "keyboard_return" : "done"} size={20} />;
     if (key === "lang") return <Icon name="language" size={20} />;
-    if (key === "page") return page === "letters" ? "?123" : "ABC";
-    if (key === "space") return lang.toUpperCase();
+    if (key === "page") return page === "letters" ? "!#1" : "ABC";
+    if (key === "space") return <span className="text-body text-on-surface-variant">{lang === "tr" ? "Türkçe" : "English (US)"}</span>;
     return caseOf(key);
   };
   const special = (key: string) => ["⌫", "⇧", "page", "lang"].includes(key);
   const keyClass = (key: string) => {
-    if (key === "space") return "flex-[4] bg-surface-highest";
+    if (pad && key !== "enter") return `flex-1 ${/[\d*#/,]/.test(key) ? "bg-surface-container" : "bg-surface-highest"}`;
+    if (pad) return "flex-1 bg-primary text-on-primary";
+    if (key === "space") return "flex-[4] bg-surface-container";
     if (key === "enter") return "flex-[1.4] bg-primary text-on-primary";
-    return special(key) ? "flex-[1.4] bg-secondary-container" : "flex-1 bg-surface-highest";
+    return special(key) ? "flex-[1.4] bg-surface-highest text-body-lg" : "flex-1 bg-surface-container";
   };
+  const paste = () =>
+    void navigator.clipboard
+      ?.readText()
+      .then(text => text && replaceSelection(field, text))
+      .catch(() => undefined);
+  const tool = (icon: string, name: Parameters<typeof t>[0], run: () => void, active = false) => (
+    <button type="button" aria-label={t(name)} aria-pressed={active} onClick={run} className={`ripple grid size-9 place-items-center rounded-full ${active ? "text-primary" : "text-on-surface-variant"}`}>
+      <Icon name={icon} filled={active} size={22} />
+    </button>
+  );
 
   return (
     <div
       ref={ref}
       data-no-feedback
       onPointerDown={event => event.preventDefault()}
-      className="enter-up absolute inset-x-0 z-[95] flex flex-col gap-2 bg-surface-container px-1.5 pt-2 pb-2 text-on-surface select-none"
-      style={{ bottom: navMode === "gesture" ? "1.5rem" : "3rem" }}
+      className="enter-up absolute inset-x-0 bottom-0 z-[95] flex flex-col gap-1.5 rounded-t-3xl bg-surface-high px-1.5 pt-1 text-on-surface select-none"
+      style={{ paddingBottom: navMode === "gesture" ? "2rem" : "3.5rem" }}
     >
-      {[...rows, BOTTOM.join("\u0000")].map((row, rowIndex) => (
+      {/* Toolbar, then a permanent number row, as on the Galaxy keyboard. */}
+      <div className="flex h-10 items-center justify-between px-2">
+        {tool("mood", "emoji", () => setEmoji(!emoji), emoji)}
+        {tool("content_paste", "paste", paste)}
+        {tool("keyboard_hide", "hideKeyboard", () => field.blur())}
+      </div>
+      {emoji && (
+        <div className="grid h-[14.5rem] grid-cols-8 content-start gap-y-1 overflow-y-auto pb-2">
+          {EMOJI.map(symbol => (
+            <button key={symbol} type="button" onClick={() => replaceSelection(field, symbol)} className="ripple grid h-11 place-items-center rounded-xl text-headline-sm">{symbol}</button>
+          ))}
+        </div>
+      )}
+      {!emoji && lines.map((row, rowIndex) => (
         <div key={rowIndex} className="flex justify-center gap-1.5">
-          {(rowIndex === 3 ? row.split("\u0000") : Array.from(row)).map(key => (
+          {row.map(key => (
             <button
               key={key}
               type="button"
               onPointerDown={startPress(key)}
               onPointerUp={endPress}
               onPointerLeave={endPress}
-              className={`relative grid h-11 min-w-0 place-items-center rounded-lg text-title ${keyClass(key)}`}
+              // The invisible ::before covers half of each gap, so taps between two keys still type something.
+              className={`relative grid min-w-0 place-items-center rounded-xl before:absolute before:-inset-[0.1875rem] shadow-[0_1px_0_rgb(0_0_0/0.12)] ${pad ? "h-13 text-headline-sm" : rowIndex ? "h-11 text-title-lg" : "h-9 text-title"} ${keyClass(key)}`}
             >
               {label(key)}
               {pressed === key && !special(key) && key.length === 1 && (
-                <span className="absolute -top-12 grid h-12 w-10 place-items-center rounded-lg bg-surface-highest text-headline-sm shadow-lg">{caseOf(key)}</span>
+                <span className="absolute -top-12 z-10 grid h-12 w-10 place-items-center rounded-xl bg-surface-container text-headline-sm shadow-lg">{caseOf(key)}</span>
               )}
             </button>
           ))}

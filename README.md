@@ -6,9 +6,9 @@
 
 ## Türkçe
 
-Tarayıcıda çalışan bir Android telefonu. Görünüşünü ve hareketlerini Android 15'e olabildiğince yaklaştırdık, içindeki uygulamalar da çalışıyor: iki sekme açıp birbirinizi arayabilir, mesajlaşabilir, bilgisayarınızın kamerasıyla fotoğraf çekip galeride görebilirsiniz.
+Tarayıcıda çalışan bir Android telefonu. Kasasını Galaxy S22'ye, görünüşünü ve hareketlerini o telefonun son sürümü olan One UI 8'e olabildiğince yaklaştırdık. İçindeki uygulamalar da çalışıyor: iki sekme açıp birbirinizi arayabilir, mesajlaşabilir, bilgisayarınızın kamerasıyla fotoğraf çekip galeride görebilirsiniz.
 
-Kurmadan denemek için: https://mihrimatrix.github.io/android-react/. Bu sürümün sunucusu yok, veriler tarayıcınızda kalır. Arama ve mesaj yalnızca aynı tarayıcıdaki sekmeler arasında çalışır, Tarayıcı uygulaması da çoğu siteyi açamaz.
+Kurmadan denemek için: https://mihrimatrix.github.io/android-react/. Bu sürümün sunucusu yok, veriler tarayıcınızda kalır. Arama ve mesaj yalnızca aynı tarayıcıdaki sekmeler arasında çalışır, İnternet uygulaması da çoğu siteyi açamaz.
 
 ### Çalıştırmak
 
@@ -18,6 +18,15 @@ bun dev
 ```
 
 Ardından http://localhost:4321 adresini açın. İlk açılışta dil, ad, ekran kilidi ve duvar kağıdı için kısa bir kurulum var.
+
+### Telefonda neler var
+
+- Sağ üstten aşağı kaydırınca hızlı panel, sol üstten kaydırınca bildirimler açılır. Tek panel isterseniz Ayarlar > Bildirimler'den değiştirin.
+- Sağ kenardaki tutamaç kenar panelini, yan tuşa uzun basmak güç menüsünü, ana ekranda boş bir yere uzun basmak düzenleme ekranını açar.
+- Ekran kapanınca Always On Display saati ve bildirimleri gösterir. Saat stilini Ayarlar > Kilit ekranı ve AOD'den seçin.
+- Modlar ve Rutinler ayarları topluca değiştirir, bitince eski hâline getirir.
+- Notlar'da kalemle yazabilir, Galeri'de fotoğraf düzenleyebilir, Hesap Makinesi'nde birim çevirebilirsiniz. Haritalar ve Ses Kaydedici'yi Galaxy Store'dan yükleyin.
+- Samsung Health'te adım sensörü yoktur: yürüyüş ve koşular süreye göre tahmini adım ekler, adımı elle de girebilirsiniz.
 
 ### Bilmekte fayda var
 
@@ -30,11 +39,13 @@ Ardından http://localhost:4321 adresini açın. İlk açılışta dil, ad, ekra
 
 Bun, React 19, TypeScript, Tailwind ve Zustand ile yazıldı. Harita OpenStreetMap, hava durumu Open-Meteo kullanıyor; ikisi de API anahtarı istemiyor.
 
+Bu bir hobi projesidir; Samsung veya Google ile bağlantısı yoktur. Samsung, Galaxy ve One UI, Samsung Electronics'in; Google ve Android, Google LLC'nin markalarıdır.
+
 ## English
 
-An Android phone that runs in your browser. We got its look and motion as close to Android 15 as we could, and its apps work: open two tabs and you can call each other, text, or take a photo with your computer's camera and find it in the gallery.
+An Android phone that runs in your browser. Its body follows the Galaxy S22, and its look and motion follow One UI 8, the last version that phone received, as closely as we could get. Its apps work: open two tabs and you can call each other, text, or take a photo with your computer's camera and find it in the gallery.
 
-To try it without installing anything: https://mihrimatrix.github.io/android-react/. That version has no server, so your data stays in your browser. Calls and messages only reach other tabs in the same browser, and the Browser app can't open most sites.
+To try it without installing anything: https://mihrimatrix.github.io/android-react/. That version has no server, so your data stays in your browser. Calls and messages only reach other tabs in the same browser, and the Internet app can't open most sites.
 
 ### Running it
 
@@ -44,6 +55,15 @@ bun dev
 ```
 
 Then open http://localhost:4321. The first launch walks you through language, name, screen lock and wallpaper.
+
+### What the phone does
+
+- Swipe down from the top right for the quick panel, from the top left for notifications. For a single panel, change it in Settings > Notifications.
+- The handle on the right edge opens the edge panel, holding the side key opens the power menu, and holding an empty spot on the home screen opens the home editor.
+- When the screen goes off, Always On Display shows the clock and notifications. Pick a clock style in Settings > Lock screen and AOD.
+- Modes and Routines change several settings at once and restore them afterwards.
+- Write with a pen in Notes, edit photos in Gallery, and convert units in Calculator. Maps and Voice Recorder come from the Galaxy Store.
+- Samsung Health has no step sensor: walks and runs add estimated steps from their duration, and you can enter steps yourself.
 
 ### Good to know
 
@@ -55,3 +75,5 @@ Then open http://localhost:4321. The first launch walks you through language, na
 - `bun run build:pages` builds the serverless version into `dist/`. There a service worker, `src/static/sw.ts`, answers the server's `/api` routes from IndexedDB. Every push to `main` publishes it to GitHub Pages.
 
 Built with Bun, React 19, TypeScript, Tailwind and Zustand. Maps come from OpenStreetMap and weather from Open-Meteo. Neither needs an API key.
+
+This is a hobby project and is not affiliated with Samsung or Google. Samsung, Galaxy and One UI are trademarks of Samsung Electronics; Google and Android are trademarks of Google LLC.

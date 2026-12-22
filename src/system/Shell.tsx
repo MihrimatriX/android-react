@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { pick, useBattery, useDarkMode, useSettings, useT, wallpaperCss } from "../kernel";
+import { pick, useBattery, useDarkMode, useSettings, useT, WALLPAPERS, wallpaperCss } from "../kernel";
 import { useBuzz } from "../kernel/device";
 import { notify, SYSTEM } from "../kernel/notifications";
 import { showRecents } from "../kernel/os";
-import { usePower, wake } from "../kernel/power";
+import { power, usePower } from "../kernel/power";
+import { ScreenOff } from "./AlwaysOn";
 import { DeviceToolbar } from "./DeviceToolbar";
+import { EdgePanel } from "./EdgePanel";
 import { hold, useSystemEffects } from "./effects";
 import { provision } from "./provision";
 import { Keyboard } from "./Keyboard";
@@ -14,6 +16,7 @@ import { LockScreen } from "./LockScreen";
 import { NavBar } from "./NavBar";
 import { Shade } from "./NotificationShade";
 import { FullScreenAlert, HeadsUp, SystemDialogs, Toasts } from "./Overlays";
+import { PowerMenu } from "./PowerMenu";
 import { Recents } from "./Recents";
 import { Boot, Setup } from "./Setup";
 import { StatusBar } from "./StatusBar";
@@ -22,8 +25,8 @@ import { setShade, useUi } from "./store";
 import { Tasks } from "./Tasks";
 import { VolumePanel } from "./VolumePanel";
 
-function SideButton({ button, top, height, label }: { button: "power" | "up" | "down"; top: string; height: string; label: string }) {
-  return <button type="button" aria-label={label} className="side-button" style={{ top, height }} {...hold(button)} />;
+function SideButton({ button, top, height, label, half = "" }: { button: "power" | "up" | "down"; top: string; height: string; label: string; half?: "upper" | "lower" | "" }) {
+  return <button type="button" aria-label={label} className={`side-button ${half}`} style={{ top, height }} {...hold(button)} />;
 }
 
 /** Desktops have no motor; the frame shakes for the duration of a vibration instead. */
@@ -74,11 +77,15 @@ function useLowBatteryWarning(): void {
   }, [level, charging]);
 }
 
+/** Accent used until "Color palette" ties the phone's colours to the wallpaper. */
+const ONE_UI_BLUE = "#387aff";
+
 export function Shell() {
   const t = useT(S);
   const screen = useRef<HTMLDivElement>(null);
   const settings = useSettings(
-    useShallow(({ seed, animScale, fontScale, brightness, navMode, wallpaper, flashlight, lang }) => ({ seed, animScale, fontScale, brightness, navMode, wallpaper, flashlight, lang })),
+    useShallow(({ seed, wallpaperColors, animScale, reduceMotion, fontScale, boldFont, brightness, eyeComfort, eyeComfortLevel, navMode, wallpaper, flashlight, lang, bodyColor }) =>
+      ({ seed, wallpaperColors, animScale, reduceMotion, fontScale, boldFont, brightness, eyeComfort, eyeComfortLevel, navMode, wallpaper, flashlight, lang, bodyColor })),
   );
   const [nextDevice] = useState(() => crypto.randomUUID().slice(0, 8));
   const dark = useDarkMode();
@@ -86,8 +93,9 @@ export function Shell() {
   const keyboardHeight = useUi(state => state.keyboardHeight);
   const flashAt = useUi(state => state.flashAt);
   const homePage = useUi(state => state.homePage);
-  // The OS-level "reduce motion" preference wins over the developer animation scale.
-  const animScale = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : settings.animScale;
+  const oneHanded = useUi(state => state.oneHanded) && phase === "ready" && screenOn;
+  // "Reduce animations", here or in the computer's own settings, wins over the developer animation scale.
+  const animScale = settings.reduceMotion || globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : settings.animScale;
   const buzzing = useBuzzing();
   useSystemEffects(screen);
   useTorch(settings.flashlight);
@@ -114,12 +122,16 @@ export function Shell() {
   useEffect(() => {
     if (screenOn) return;
     setShade(0);
+    useUi.setState({ powerMenu: false, edge: false });
     showRecents(false);
   }, [screenOn]);
 
+  // Built-in pictures may be redrawn between versions, so their colour comes from the picture itself.
+  const seed = WALLPAPERS[settings.wallpaper]?.seed ?? settings.seed;
   const navInset = settings.navMode === "gesture" ? 1.5 : 3;
   const style = {
-    "--seed": settings.seed,
+    "--seed": settings.wallpaperColors ? seed : ONE_UI_BLUE,
+    "--tint": settings.wallpaperColors ? 1 : 0,
     "--anim": animScale,
     "--font-scale": settings.fontScale,
     "--inset-top": "2.25rem",
@@ -136,13 +148,15 @@ export function Shell() {
         <div
           aria-hidden
           className="desktop-only pointer-events-none absolute -inset-x-40 -inset-y-28 -z-10 rounded-full blur-3xl transition-opacity duration-700"
-          style={{ background: `radial-gradient(closest-side, oklch(from ${settings.seed} 0.55 0.14 h / 0.32) 55%, transparent)`, opacity: screenOn ? settings.brightness : 0 }}
+          style={{ background: `radial-gradient(closest-side, oklch(from ${seed} 0.55 0.14 h / 0.32) 55%, transparent)`, opacity: screenOn ? settings.brightness : 0 }}
         />
-        <div className={`frame ${buzzing ? "buzz" : ""}`}>
-          <SideButton button="power" top="12.5rem" height="5rem" label={t("power")} />
-          <SideButton button="up" top="19.5rem" height="4rem" label={t("volumeUp")} />
-          <SideButton button="down" top="24rem" height="4rem" label={t("volumeDown")} />
-          <div ref={screen} className="device screen" data-theme={dark ? "dark" : "light"} style={style}>
+        <div className={`frame ${buzzing ? "buzz" : ""}`} data-body={settings.bodyColor}>
+          {/* Measured on the S22: one long volume key, the side key below it. */}
+          <SideButton button="up" top="26%" height="6%" label={t("volumeUp")} half="upper" />
+          <SideButton button="down" top="32%" height="6%" label={t("volumeDown")} half="lower" />
+          <SideButton button="power" top="43.5%" height="6.5%" label={t("power")} />
+          {oneHanded && <button type="button" aria-label={t("exitOneHanded")} onClick={() => useUi.setState({ oneHanded: false })} className="absolute inset-0 rounded-[inherit]" />}
+          <div ref={screen} className={`device screen anim origin-bottom-right ${oneHanded ? "scale-75" : ""}`} data-theme={dark ? "dark" : "light"} data-bold={settings.boldFont} style={style}>
             <div className="absolute inset-0 overflow-hidden">
               <div className="anim anim-slow absolute -inset-[6%]" style={{ translate: `${-homePage * 2.5}% 0` }}>
                 <div className={`absolute inset-0 ${animScale > 0 ? "wallpaper-drift" : ""}`} style={{ background: wallpaperCss(settings.wallpaper) }} />
@@ -155,22 +169,26 @@ export function Shell() {
                 <Tasks />
                 <LockScreen />
                 <NavBar />
+                <EdgePanel />
                 <Shade />
                 <VolumePanel />
                 <HeadsUp />
                 <FullScreenAlert />
+                <PowerMenu />
               </>
             )}
-            {phase !== "boot" && <StatusBar />}
+            {(phase === "setup" || phase === "ready") && <StatusBar />}
             {phase === "setup" && <Setup />}
             {phase === "boot" && <Boot />}
             <SystemDialogs />
             <Toasts />
             <Keyboard />
-            <span className="punch-hole pointer-events-none absolute top-2.5 left-1/2 z-[200] size-3.5 -translate-x-1/2 rounded-full bg-black ring-2 ring-white/5" />
+            <span className="punch-hole pointer-events-none absolute top-[0.4375rem] left-1/2 z-[200] size-[1.3125rem] -translate-x-1/2 rounded-full" style={{ background: "radial-gradient(circle, #1d2433 0 16%, #07080b 34%, #000 60%)" }} />
             {flashAt > 0 && <div key={flashAt} className="pointer-events-none absolute inset-0 z-[140] bg-white" style={{ animation: "flash 350ms ease-out forwards" }} />}
             <div className="anim-slow pointer-events-none absolute inset-0 z-[150] bg-black" style={{ opacity: (1 - settings.brightness) * 0.8 + (dimmed ? 0.4 : 0) }} />
-            {!screenOn && <div className="absolute inset-0 z-[160] bg-black" onClick={wake} />}
+            {/* Eye comfort shield: multiplying by a warm tint removes blue light the way the real filter does. */}
+            {settings.eyeComfort && <div className="pointer-events-none absolute inset-0 z-[151] mix-blend-multiply" style={{ background: `rgb(255 ${225 - settings.eyeComfortLevel * 60} ${190 - settings.eyeComfortLevel * 110})` }} />}
+            {phase === "off" ? <div className="absolute inset-0 z-[160] bg-black" onClick={power} /> : !screenOn && <ScreenOff />}
           </div>
         </div>
         <DeviceToolbar nextDevice={nextDevice} />

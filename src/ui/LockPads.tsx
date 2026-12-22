@@ -31,7 +31,7 @@ export function PinPad({ value, onChange, onSubmit, labels }: {
             type="button"
             aria-label={{ back: labels.delete, enter: labels.enter }[key] ?? key}
             onClick={() => press(key)}
-            className={`ripple grid size-18 place-items-center rounded-full text-headline ${key === "enter" ? "bg-primary text-on-primary" : "bg-white/15"}`}
+            className={`ripple grid size-18 place-items-center rounded-full text-headline ${key === "enter" ? "bg-primary text-on-primary" : key === "back" ? "" : "bg-current/10"}`}
           >
             {KEY_ICONS[key] ? <Icon name={KEY_ICONS[key]} /> : key}
           </button>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { appStore, callerName, COMMON, fileUrl, formatNumber, formatTime, isOnline, pick, useForeground, useLang, usePhone, useProvider, useT, type AppDef, type AppProps, type Os } from "../kernel";
-import { Avatar, Button, EmptyState, Fab, Icon, IconButton, ListItem, Scaffold, TextField } from "../ui";
+import { appStore, callerName, COMMON, fileUrl, formatDate, formatNumber, formatTime, isOnline, pick, useForeground, useLang, usePhone, useProvider, useT, type AppDef, type AppProps, type Os } from "../kernel";
+import { Avatar, Button, Dialog, EmptyState, Fab, Icon, IconButton, ListItem, Scaffold, SearchField, TextField } from "../ui";
 
 const S = {
   ...COMMON,
@@ -21,6 +21,10 @@ const S = {
   delivered: ["İletildi", "Delivered"],
   read: ["Okundu", "Read"],
   failed: ["Gönderilemedi · tekrar denemek için dokunun", "Not sent · tap to retry"],
+  unreadCount: ["{n} okunmamış", "{n} unread"],
+  searchChats: ["Mesajlarda ara", "Search messages"],
+  noMatches: ["Sonuç bulunamadı", "No results found"],
+  deleteChat: ["Sohbeti sil", "Delete conversation"],
   channel: ["Gelen mesajlar", "Incoming messages"],
 } as const;
 
@@ -104,21 +108,36 @@ function Thread({ number, os }: { number: string; os: Os }) {
     setDraft("");
   };
   const lastMine = thread.findLast(item => item.mine);
+  const dayOf = (message?: Message) => (message ? new Date(message.time).toDateString() : "");
   return (
     <Scaffold
-      title={<span className="flex items-center gap-3"><Avatar name={callerName(number)} src={photo && fileUrl(photo)} size={32} />{callerName(number)}</span>}
+      title={<span className="flex items-center gap-3"><Avatar name={callerName(number)} src={photo && fileUrl(photo)} size={36} /><span className="min-w-0"><span className="block truncate text-title leading-5 font-bold">{callerName(number)}</span>{callerName(number) !== formatNumber(number) && <span className="block text-label-sm leading-4 font-normal text-on-surface-variant">{formatNumber(number)}</span>}</span></span>}
       onBack={os.back}
       actions={<IconButton icon="call" label={t("call")} onClick={() => void os.startActivity({ action: "CALL", data: `tel:${number}` })} />}
+      bottom={
+        <div className="flex items-center gap-2 px-3 pt-2 pb-1.5">
+          <input
+            value={draft}
+            aria-label={t("typeMessage")}
+            placeholder={t("typeMessage")}
+            onChange={event => setDraft(event.target.value)}
+            onKeyDown={event => event.key === "Enter" && send()}
+            className="h-12 min-w-0 flex-1 rounded-full bg-surface-container px-5 text-body-lg outline-none placeholder:text-on-surface-variant"
+          />
+          <button type="button" aria-label={t("send")} disabled={!draft.trim()} onClick={send} className="ripple grid size-12 shrink-0 place-items-center rounded-full bg-[#3f7ff0] text-white disabled:bg-surface-high disabled:text-on-surface-variant"><Icon name="arrow_upward" /></button>
+        </div>
+      }
     >
       <div className="flex min-h-full flex-col justify-end">
         <div className="flex flex-col gap-1 px-3 py-2">
-          {thread.map(message => (
+          {thread.map((message, index) => (
             <div key={message.id} className={`flex flex-col ${message.mine ? "items-end" : "items-start"}`}>
+              {dayOf(message) !== dayOf(thread[index - 1]) && <span className="my-3 self-center rounded-full bg-surface-high px-3 py-1 text-label-sm text-on-surface-variant">{formatDate(message.time, { weekday: "long", day: "numeric", month: "long" }, lang)}</span>}
               <button
                 type="button"
                 disabled={message.status !== "failed"}
                 onClick={() => void deliver(os, number, message)}
-                className={`max-w-[80%] rounded-3xl px-4 py-2 text-left text-body-lg whitespace-pre-wrap ${message.mine ? "rounded-br-md bg-primary text-on-primary" : "rounded-bl-md bg-surface-highest"} ${message.status === "failed" ? "opacity-60" : ""}`}
+                className={`max-w-[78%] rounded-[1.375rem] px-4 py-2.5 text-left text-body-lg whitespace-pre-wrap ${message.mine ? "bg-[#3f7ff0] text-white" : "bg-surface-container"} ${message.status === "failed" ? "opacity-60" : ""}`}
               >
                 {message.text}
               </button>
@@ -131,10 +150,6 @@ function Thread({ number, os }: { number: string; os: Os }) {
             </div>
           ))}
           <div ref={end} />
-        </div>
-        <div className="sticky bottom-0 flex items-end gap-2 bg-surface p-2">
-          <TextField className="flex-1" label={t("typeMessage")} value={draft} onChange={setDraft} onEnter={send} />
-          <IconButton icon="send" label={t("send")} variant="filled" size={48} disabled={!draft.trim()} onClick={send} />
         </div>
       </div>
     </Scaffold>
@@ -171,6 +186,8 @@ function Messages({ intent, route, os }: AppProps) {
   const lang = useLang();
   const { threads, unread } = useMessages();
   const contacts = useProvider("contacts", state => state.contacts);
+  const [query, setQuery] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   context = os;
 
   // sms: links, notification taps and "Share → Messages" all land on the right screen.
@@ -183,12 +200,27 @@ function Messages({ intent, route, os }: AppProps) {
   if (route.startsWith("thread/")) return <Thread key={route} number={route.slice(7)} os={os} />;
   if (route === "new") return <NewChat os={os} text={intent.action === "SEND" ? String(intent.extras?.text ?? intent.data ?? "") : ""} />;
 
+  const needle = (query ?? "").trim().toLocaleLowerCase(lang);
   const conversations = Object.entries(threads)
-    .filter(([, thread]) => thread.length)
+    .filter(([number, thread]) => thread.length && (!needle || [callerName(number), ...thread.map(item => item.text)].some(text => text.toLocaleLowerCase(lang).includes(needle))))
     .sort(([, a], [, b]) => (b.at(-1)?.time ?? 0) - (a.at(-1)?.time ?? 0));
+  const waiting = Object.values(unread).reduce((sum, count) => sum + count, 0);
+  const remove = () => {
+    if (removing) useMessages.setState(state => ({ threads: { ...state.threads, [removing]: [] }, unread: { ...state.unread, [removing]: 0 } }));
+    setRemoving(null);
+  };
+  /** Today's chats show the hour, older ones the day. */
+  const stamp = (time: number) => (new Date(time).toDateString() === new Date().toDateString() ? formatTime(time, lang) : formatDate(time, { day: "numeric", month: "short" }, lang));
   return (
-    <Scaffold title={t("name")} fab={<Fab icon="chat" label={t("startChat")} extended onClick={() => os.push("new")} />}>
-      {conversations.length === 0 && <EmptyState icon="forum" title={t("noChats")} text={t("noChatsHint")} />}
+    <Scaffold
+      title={t("name")}
+      large
+      subtitle={waiting > 0 && t("unreadCount", { n: waiting })}
+      actions={<IconButton icon={query === null ? "search" : "close"} label={t(query === null ? "search" : "close")} onClick={() => setQuery(query === null ? "" : null)} />}
+      fab={<Fab icon="chat_bubble" label={t("startChat")} onClick={() => os.push("new")} />}
+    >
+      {query !== null && <div className="px-3 pb-3"><SearchField value={query} onChange={setQuery} placeholder={t("searchChats")} autoFocus /></div>}
+      {conversations.length === 0 && (needle ? <EmptyState icon="search" title={t("noMatches")} /> : <EmptyState icon="forum" title={t("noChats")} text={t("noChatsHint")} />)}
       {conversations.map(([number, thread]) => {
         const last = thread[thread.length - 1];
         const photo = contacts.find(contact => digits(contact.number) === number)?.photo;
@@ -196,14 +228,18 @@ function Messages({ intent, route, os }: AppProps) {
         return (
           <ListItem
             key={number}
-            leading={<Avatar name={callerName(number)} src={photo && fileUrl(photo)} />}
+            leading={<Avatar name={callerName(number)} src={photo && fileUrl(photo)} size={48} />}
             headline={<span className={count ? "font-bold" : ""}>{callerName(number)}</span>}
             supporting={last.mine ? t("you", { text: last.text }) : last.text}
-            trailing={<span className="flex flex-col items-end gap-1">{formatTime(last.time, lang)}{count > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-[0.625rem] text-on-primary">{count}</span>}</span>}
+            trailing={<span className="flex flex-col items-end gap-1">{stamp(last.time)}{count > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-[#ff6b2c] px-1 text-[0.6875rem] text-white">{count}</span>}</span>}
             onClick={() => os.push(`thread/${number}`)}
+            onLongPress={() => setRemoving(number)}
           />
         );
       })}
+      <Dialog open={!!removing} onClose={() => setRemoving(null)} title={t("deleteChat")} actions={<><Button variant="text" onClick={() => setRemoving(null)}>{t("cancel")}</Button><Button variant="text" onClick={remove}>{t("delete")}</Button></>}>
+        {removing && callerName(removing)}
+      </Dialog>
     </Scaffold>
   );
 }

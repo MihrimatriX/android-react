@@ -1,10 +1,12 @@
 import { useRef, useState, type PointerEvent } from "react";
 import { feedback, haptic, useSettings, useT } from "../kernel";
-import { back, goHome, showRecents, switchTo, useOs } from "../kernel/os";
+import { back, coversHome, goHome, showRecents, switchTo, useOs } from "../kernel/os";
+import { getSettings } from "../kernel/settings";
+import { answer, useSystem } from "../kernel/system";
 import { Icon } from "../ui";
 import { useLightBars } from "./StatusBar";
 import { S } from "./strings";
-import { useUi } from "./store";
+import { setShade, useUi } from "./store";
 
 function previousTask(): number | undefined {
   const { tasks, foreground } = useOs.getState();
@@ -12,12 +14,16 @@ function previousTask(): number | undefined {
 }
 
 export const home = () => {
-  useUi.setState({ drawer: false });
+  const atHome = useOs.getState().foreground === null;
+  for (const { id } of useSystem.getState().dialogs) answer(id, null);
+  setShade(0);
+  useUi.setState(({ homeSignal }) => ({ drawer: false, edge: false, powerMenu: false, homeSignal: homeSignal + (atHome ? 1 : 0) }));
   goHome();
 };
 
 /** Swipe up = home, swipe up and hold = recents, swipe sideways along the handle = previous app. */
 function GestureHandle({ light }: { light: boolean }) {
+  const atHome = !useOs(coversHome);
   const start = useRef<{ x: number; y: number; at: number; lastY: number; still: number; armed: boolean } | null>(null);
   const lift = useUi(state => state.homeDrag) ?? 0;
   const setLift = (homeDrag: number | null) => useUi.setState({ homeDrag });
@@ -45,6 +51,11 @@ function GestureHandle({ light }: { light: boolean }) {
     const dx = event.clientX - gesture.x;
     const dy = event.clientY - gesture.y;
     if (gesture.armed) return showRecents(true);
+    // Swiping down on the bottom edge brings the whole screen within the thumb's reach.
+    if (dy > 14 && Math.abs(dx) < 60 && getSettings().oneHanded) {
+      haptic("medium");
+      return useUi.setState({ oneHanded: true });
+    }
     if (dy < -40) {
       feedback("tick");
       return home();
@@ -55,8 +66,8 @@ function GestureHandle({ light }: { light: boolean }) {
   return (
     <div className="absolute inset-x-0 bottom-0 z-[46] flex h-6 touch-none justify-center" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
       <span
-        className="mt-2.5 h-1 w-28 rounded-full"
-        style={{ background: light ? "#fff" : "var(--md-on-surface)", transform: `translateY(${Math.round(lift / 4)}px)`, opacity: 0.9 }}
+        className="mt-3.5 h-[3px] w-35 rounded-full"
+        style={{ background: light ? "#fff" : atHome ? "#2b2b2d" : "var(--md-on-surface)", transform: `translateY(${Math.round(lift / 4)}px)`, opacity: 0.9 }}
       />
     </div>
   );
@@ -115,6 +126,12 @@ function BackEdge({ side }: { side: "left" | "right" }) {
   );
 }
 
+const NavGlyph = ({ path }: { path: string }) => (
+  <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={path} />
+  </svg>
+);
+
 export function NavBar() {
   const t = useT(S);
   const mode = useSettings(state => state.navMode);
@@ -132,14 +149,15 @@ export function NavBar() {
   const button = "ripple grid h-12 w-20 place-items-center rounded-full";
   return (
     <nav className="absolute inset-x-0 bottom-0 z-[46] flex h-12 items-center justify-around px-6" style={{ color: light ? "#fff" : "var(--md-on-surface)" }}>
-      <button type="button" aria-label={t("back")} className={button} onClick={back}>
-        <Icon name="change_history" size={20} className="-rotate-90" />
+      {/* One UI order: recents, home, back. */}
+      <button type="button" aria-label={t("recents")} className={button} onClick={() => showRecents(!recents)}>
+        <NavGlyph path="M5 4v12M10 4v12M15 4v12" />
       </button>
       <button type="button" aria-label={t("home")} className={button} onClick={home}>
-        <Icon name="radio_button_unchecked" size={22} />
+        <NavGlyph path="M7.5 3.5h5a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-5a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4z" />
       </button>
-      <button type="button" aria-label={t("recents")} className={button} onClick={() => showRecents(!recents)}>
-        <Icon name="crop_square" size={20} />
+      <button type="button" aria-label={t("back")} className={button} onClick={() => back()}>
+        <NavGlyph path="M12.5 3.5 6 10l6.5 6.5" />
       </button>
     </nav>
   );

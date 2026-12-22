@@ -1,4 +1,4 @@
-FROM oven/bun:1.4-alpine
+FROM oven/bun:1.5-alpine
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
 RUN bun install --frozen-lockfile --production

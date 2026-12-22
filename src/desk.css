@@ -4,10 +4,12 @@
 .stage {
   width: round(down, 100vw, 2px);
   height: round(down, 100dvh, 2px);
+  /* The glow reaches past the window. Clipped, not hidden: an app that scrolls something into view must not move the whole desk. */
+  overflow: clip;
 }
 
 /* Desktop torch: the back LED washes the whole desk in warm light, blooming out from the top of the phone
-   (the frame's top edge is max(16px, 50% - 457px) in both the native and the shrunk layout).
+   (the frame's top edge is max(16px, 50% - 461px) in both the native and the shrunk layout).
    The radius is a typed property so the light grows as a soft circle instead of a scaled box. */
 @property --torch-r {
   syntax: "<length>";
@@ -20,7 +22,7 @@
   inset: 0;
   pointer-events: none;
   background: radial-gradient(
-    circle var(--torch-r) at 50% calc(max(16px, 50% - 457px) + 48px),
+    circle var(--torch-r) at 50% calc(max(16px, 50% - 461px) + 48px),
     #fffdf8 0,
     #f7f1e6 10%,
     #e6dfd2 30%,
@@ -43,39 +45,62 @@
    The screen is exactly 412×892 px (the 412dp reference) so 1rem = 16px and every spacing step lands on a whole pixel. */
 .frame {
   position: relative;
-  width: 434px;
-  height: 914px;
-  /* Black glass bezel (padding) inside a brushed aluminium rim (border) lit from the top left.
-     Radii stay concentric: 42px screen + 8px bezel + 3px rim. */
-  border: 3px solid transparent;
-  border-radius: 53px;
-  padding: 8px;
+  width: 442px;
+  height: 922px;
+  /* The Galaxy S22's body: an even black bezel (padding) inside a polished metal rim (border) lit from the top left.
+     Radii stay concentric: 34px screen + 10px bezel + 5px rim. The rim's tones come from the chosen body colour. */
+  --metal-light: #efe8e4;
+  --metal: #bfb6b2;
+  --metal-dark: #7d7572;
+  border: 5px solid transparent;
+  border-radius: 49px;
+  padding: 10px;
   background:
-    linear-gradient(#08080a, #08080a) padding-box,
-    linear-gradient(150deg, #74777f, #2e3036 28%, #1b1c20 55%, #45474e 82%, #26272c) border-box;
+    linear-gradient(#060607, #060607) padding-box,
+    linear-gradient(90deg, var(--metal-dark), var(--metal-light) 0.6%, var(--metal) 1.1%, transparent 1.1% 98.9%, var(--metal) 98.9%, var(--metal-light) 99.4%, var(--metal-dark)) border-box,
+    linear-gradient(150deg, var(--metal-light), var(--metal) 26%, var(--metal-dark) 52%, var(--metal) 80%, var(--metal-light)) border-box;
   box-shadow:
-    0 0 0 1px rgb(0 0 0 / 0.75),
+    inset 0 0 0 1px rgb(0 0 0 / 0.55),
+    0 0 0 1px rgb(0 0 0 / 0.6),
     0 2px 6px rgb(0 0 0 / 0.45),
     0 48px 96px -24px rgb(0 0 0 / 0.8);
+}
+
+.frame[data-body="black"] {
+  --metal-light: #7b7c81;
+  --metal: #3a3b3f;
+  --metal-dark: #17181a;
+}
+
+.frame[data-body="green"] {
+  --metal-light: #86a396;
+  --metal: #3d594d;
+  --metal-dark: #1c2f27;
+}
+
+.frame[data-body="pink"] {
+  --metal-light: #fdeee8;
+  --metal: #e0b8a8;
+  --metal-dark: #a57c6e;
 }
 
 .screen {
   position: relative;
   width: 100%;
   height: 100%;
-  border-radius: 42px;
-  overflow: hidden;
+  border-radius: 34px;
+  overflow: clip;
   background: #000;
   contain: strict;
 }
 
-/* Keys stand 3px proud of the rim (the rim itself is the 3px border, hence -6px). */
+/* Keys stand 3px proud of the rim (the rim itself is the 5px border, hence -8px). */
 .side-button {
   position: absolute;
-  right: -6px;
+  right: -8px;
   width: 3px;
   border-radius: 0 2px 2px 0;
-  background: linear-gradient(90deg, #2a2b30, #5d6068);
+  background: linear-gradient(90deg, var(--metal-dark), var(--metal) 60%, var(--metal-dark));
   box-shadow: 1px 0 1px rgb(0 0 0 / 0.5);
   cursor: pointer;
 }
@@ -87,16 +112,25 @@
   inset: 0 -8px 0 -4px;
 }
 
+/* The S22 has one long volume key; its two halves only show when pressed. */
+.side-button.upper {
+  border-bottom-right-radius: 0;
+}
+
+.side-button.lower {
+  border-top-right-radius: 0;
+}
+
 .side-button:active {
-  right: -5px;
+  right: -7px;
 }
 
 /* Too short for the native size: shrink to fit; density follows, so pixels go fractional here. */
-@media (max-height: 945px) {
+@media (max-height: 953px) {
   .frame {
     width: auto;
     height: calc(100dvh - 32px);
-    aspect-ratio: 434 / 914;
+    aspect-ratio: 442 / 922;
   }
 }
 

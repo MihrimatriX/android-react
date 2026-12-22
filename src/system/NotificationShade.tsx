@@ -1,45 +1,67 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { formatDate, formatTime, useBackHandler, useLang, useNow, useSettings, useT } from "../kernel";
 import { clearAll, groupNotifications, useNotifications, type NotificationGroup } from "../kernel/notifications";
-import { startActivity } from "../kernel/os";
-import { screenOff } from "../kernel/power";
-import { Button, Icon, IconButton, Slider, useDrag } from "../ui";
+import { coversHome, useOs } from "../kernel/os";
+import { usePower } from "../kernel/power";
+import { Icon, useDrag } from "../ui";
 import { NotificationCard } from "./NotificationCard";
-import { CompactTiles, TileGrid } from "./QuickSettings";
+import { CompactTiles, PanelHeader, QuickPanel } from "./QuickSettings";
 import { S } from "./strings";
 import { setShade, useUi } from "./store";
+import { openSettings } from "./tiles";
 
+/** Notifications of one app: a single card, or a stack that opens into separate cards. */
 function Group({ group }: { group: NotificationGroup }) {
+  const t = useT(S);
   const [open, setOpen] = useState(false);
-  const shown = open ? group.items : group.items.slice(0, 1);
+  const more = group.items.length - 1;
+  if (!more) return <NotificationCard notification={group.items[0]} />;
+  if (!open) return <NotificationCard notification={group.items[0]} more={more} onExpand={() => setOpen(true)} />;
   return (
-    <div className="overflow-hidden rounded-3xl bg-surface-highest">
-      {shown.map(notification => (
-        <NotificationCard key={notification.id} notification={notification} flat />
-      ))}
-      {group.items.length > 1 && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="ripple flex h-9 w-full items-center justify-center gap-1 text-label-sm text-on-surface-variant">
-          {!open && `+${group.items.length - 1}`}
-          <Icon name={open ? "expand_less" : "expand_more"} size={18} />
-        </button>
-      )}
+    <div className="flex flex-col gap-2">
+      {group.items.map(notification => <NotificationCard key={notification.id} notification={notification} />)}
+      <button type="button" onClick={() => setOpen(false)} className="ripple mx-auto flex h-8 items-center gap-1 rounded-full bg-black/30 px-4 text-label-sm font-semibold"><Icon name="expand_less" size={18} />{t("showLess")}</button>
     </div>
   );
 }
 
-const openSettings = (page?: string) => {
-  setShade(0);
-  void startActivity({ app: "settings", action: "MAIN", extras: { page } });
-};
-
-export function Shade() {
+function Notifications() {
   const t = useT(S);
+  const list = useNotifications(state => state.list);
+  const groups = groupNotifications(list);
+  const clearable = list.some(item => !item.ongoing && !item.media && !item.fullScreen);
+  const pill = "ripple h-10 rounded-full bg-black/30 px-5 text-label font-medium";
+  return (
+    <>
+      {groups.length === 0 ? <p className="grid flex-1 place-items-center text-title text-white/85">{t("noNotifications")}</p> : (
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3">
+          {groups.map((group, index) => (
+            <div key={group.key} className="rise shrink-0" style={{ "--i": index } as CSSProperties}>
+              <Group group={group} />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex justify-between px-3.5 pt-3">
+        <button type="button" className={pill} onClick={() => openSettings("notifications")}>{t("notificationSettings")}</button>
+        {clearable && <button type="button" className={pill} onClick={clearAll}>{t("clear")}</button>}
+      </div>
+    </>
+  );
+}
+
+/**
+ * One UI's two panels on one layer: level 1 shows notifications, level 2 the quick panel.
+ * "Separate" panels open by the side the pull starts on and swap with a sideways swipe;
+ * "together" shows a few buttons above the notifications and expands downwards.
+ */
+export function Shade() {
   const lang = useLang();
   const now = useNow();
-  const shade = useUi(state => state.shade);
-  const shadeDrag = useUi(state => state.shadeDrag);
-  const brightness = useSettings(state => state.brightness);
-  const list = useNotifications(state => state.list);
+  const { shade, shadeDrag, shadeSide } = useUi();
+  const separate = useSettings(state => state.panels === "separate");
+  const overApp = useOs(coversHome);
+  const locked = usePower(state => state.locked);
   const [editing, setEditing] = useState(false);
   const [pull, setPull] = useState(0);
   useBackHandler(() => (editing ? setEditing(false) : setShade(0)), shade > 0);
@@ -47,13 +69,18 @@ export function Shade() {
     if (!shade) setEditing(false);
   }, [shade]);
 
-  const expand = useDrag({
-    axis: "y",
-    onMove: ({ dy }) => setPull(dy),
-    onEnd: ({ dy }) => {
+  const swap = useDrag({
+    axis: "x",
+    onEnd: ({ dx }) => separate && !editing && Math.abs(dx) > 50 && setShade(dx < 0 ? 2 : 1),
+  });
+  const header = useDrag({
+    onMove: ({ dx, dy }) => setPull(Math.abs(dy) > Math.abs(dx) ? Math.min(0, dy) : 0),
+    onEnd: ({ dx, dy }) => {
       setPull(0);
-      if (dy > 40) setShade(2);
-      if (dy < -40) setShade(shade === 2 ? 1 : 0);
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (separate && Math.abs(dx) > 50) setShade(dx < 0 ? 2 : 1);
+      } else if (dy > 40 && !separate) setShade(2);
+      else if (dy < -40) setShade(shade === 2 && !separate ? 1 : 0);
     },
   });
   const collapse = useDrag({
@@ -64,68 +91,40 @@ export function Shade() {
       if (dy < -40) setShade(0);
     },
   });
-  const sleep = () => {
-    setShade(0);
-    screenOff();
-  };
 
   // Closed, the shade waits just above the screen, so opening, closing and the finger all move the same layer.
-  const level = shade || 1;
+  const level = shade || shadeSide;
   const live = shadeDrag !== null || pull !== 0;
   let offset = "0px";
   if (shadeDrag !== null) offset = `min(0px, calc(${shadeDrag}px - 100%))`;
   else if (!shade) offset = "-100%";
   else if (pull < 0) offset = `${pull}px`;
-  const groups = groupNotifications(list);
-  const clearable = list.some(item => !item.ongoing && !item.media && !item.fullScreen);
   return (
     <div
       inert={!shade}
-      className={`absolute inset-0 z-50 flex flex-col bg-surface-container/95 text-on-surface backdrop-blur-2xl ${live ? "" : "anim"}`}
-      style={{ paddingTop: "var(--inset-top)", transform: `translateY(${offset})` }}
+      // White on blurred glass over the wallpaper; a bright app underneath needs a darker glass to stay readable.
+      className={`absolute inset-0 z-50 flex flex-col text-white backdrop-blur-[2.75rem] backdrop-saturate-150 ${overApp && !locked ? "bg-black/55" : "bg-black/18"} ${live ? "" : "anim"}`}
+      style={{ paddingTop: "calc(var(--inset-top) + 1.375rem)", transform: `translateY(${offset})` }}
     >
-      <div {...expand} className={`touch-none px-4 pt-2 ${level === 2 ? "flex min-h-0 flex-1 flex-col" : ""}`}>
-        <div className="flex items-center gap-3 pb-4">
-          <span className="text-headline-sm tabular-nums">{formatTime(now, lang)}</span>
-          <span className="min-w-0 flex-1 truncate text-label text-on-surface-variant">{formatDate(now, { weekday: "short", day: "numeric", month: "short" }, lang)}</span>
-          {level === 2 && (
-            <>
-              <IconButton icon={editing ? "check" : "edit"} label={t(editing ? "done" : "edit")} onClick={() => setEditing(!editing)} />
-              <IconButton icon="power_settings_new" label={t("power")} onClick={sleep} />
-              <IconButton icon="settings" label={t("settings")} onClick={() => openSettings()} />
-            </>
-          )}
-        </div>
-        {level === 1 ? (
-          <CompactTiles />
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-4">
-            <Slider label={t("brightness")} icon="brightness_6" value={brightness} min={0.1} onChange={value => useSettings.setState({ brightness: value })} />
-            <div className="min-h-0 overflow-y-auto pb-2" onPointerDown={event => event.stopPropagation()}>
-              <TileGrid editing={editing} />
-            </div>
-          </div>
+      <div {...header} className={`flex h-15 shrink-0 touch-none items-center pr-4 pl-7 ${editing ? "pl-4!" : ""}`}>
+        {!(level === 2 && (separate || editing)) && (
+          <p className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="text-headline-sm font-bold tabular-nums">{formatTime(now, lang)}</span>
+            <span className="truncate text-title font-medium">{formatDate(now, { weekday: "short", day: "numeric", month: "long" }, lang)}</span>
+          </p>
         )}
+        {level === 2 && <PanelHeader editing={editing} onEdit={setEditing} />}
       </div>
-      {level === 1 && (
-        <div className="mt-4 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3">
-          {groups.length === 0 && <p className="py-10 text-center text-body text-on-surface-variant">{t("noNotifications")}</p>}
-          {groups.map((group, index) => (
-            <div key={group.key} className="rise" style={{ "--i": index } as CSSProperties}>
-              <Group group={group} />
-            </div>
-          ))}
-          {/* Like Android, the Manage / Clear all footer only shows under notifications. */}
-          {groups.length > 0 && (
-            <div className="flex justify-between py-2">
-              <Button variant="tonal" onClick={() => openSettings("notifications")}>{t("manage")}</Button>
-              {clearable && <Button variant="tonal" icon="clear_all" onClick={clearAll}>{t("clearAll")}</Button>}
-            </div>
-          )}
+      {level === 1 ? (
+        <div {...swap} className="flex min-h-0 flex-1 touch-pan-y flex-col">
+          {!separate && <div className="px-3 pb-2.5"><CompactTiles /></div>}
+          <Notifications />
         </div>
+      ) : (
+        <div className="enter min-h-0 flex-1 overflow-y-auto px-5.5"><QuickPanel editing={editing} /></div>
       )}
-      <div {...collapse} className="mt-auto flex touch-none justify-center py-3">
-        <span className="h-1 w-10 rounded-full bg-on-surface-variant/50" />
+      <div {...collapse} className="mt-auto flex h-8 shrink-0 touch-none items-end justify-center pb-1.5">
+        <span className="h-[3px] w-35 rounded-full bg-white/55" />
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { create } from "zustand";
-import { getSettings, useSettings } from "./settings";
+import { getSettings, hasRadio, useSettings } from "./settings";
 import { play, type Tone } from "./sound";
 import { persisted } from "./storage";
 import type { Intent } from "./types";
@@ -50,7 +50,7 @@ const subscribeNetwork = (notify: () => void) => {
 
 export function useOnline(): boolean {
   const browserOnline = useSyncExternalStore(subscribeNetwork, () => navigator.onLine);
-  return useSettings(settings => settings.wifi && !settings.airplane) && browserOnline;
+  return useSettings(hasRadio) && browserOnline;
 }
 
 /* Vibration and haptics. Desktops have no motor, so long patterns also shake the phone frame. */

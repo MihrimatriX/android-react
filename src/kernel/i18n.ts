@@ -24,12 +24,16 @@ export function useT<S extends Strings>(strings: S): (key: keyof S, vars?: Vars)
 
 export const locale = (lang: Lang = getSettings().lang) => (lang === "tr" ? "tr-TR" : "en-US");
 
+/** Turkish writes the sign first (%15), English last (15%). */
+export const formatPercent = (value: number, lang: Lang = getSettings().lang): string => (lang === "tr" ? `%${Math.round(value)}` : `${Math.round(value)}%`);
+
+/** A 24-hour clock always shows two digits (01:55), a 12-hour one does not (1:55 AM). */
 export function formatTime(time: Date | number, lang: Lang = getSettings().lang): string {
-  return new Intl.DateTimeFormat(locale(lang), { hour: "numeric", minute: "2-digit", hour12: lang === "en" }).format(time);
+  return formatDate(time, { hour: "2-digit", minute: "2-digit" }, lang);
 }
 
 export function formatDate(time: Date | number, options: Intl.DateTimeFormatOptions, lang: Lang = getSettings().lang): string {
-  return new Intl.DateTimeFormat(locale(lang), options).format(time);
+  return new Intl.DateTimeFormat(locale(lang), options.hour && lang === "en" ? { ...options, hour: "numeric", hour12: true } : options).format(time);
 }
 
 /** Local-time "YYYYMMDD_HHMMSS" for file names, as Android camera and screenshot files use. */
@@ -69,7 +73,7 @@ export const COMMON = {
   name: ["Ad", "Name"],
   loading: ["Yükleniyor…", "Loading…"],
   offline: ["Bağlantı yok", "No connection"],
-  offlineHint: ["Wi-Fi'yi açın veya uçak modunu kapatın", "Turn on Wi-Fi or turn off airplane mode"],
+  offlineHint: ["Wi-Fi'yi veya mobil veriyi açın, uçak modunu kapatın", "Turn on Wi-Fi or mobile data, or turn off airplane mode"],
   error: ["Bir şeyler ters gitti", "Something went wrong"],
   permissionNeeded: ["İzin gerekli", "Permission required"],
   grant: ["İzin ver", "Allow"],
